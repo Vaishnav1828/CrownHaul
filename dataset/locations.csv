@@ -1,0 +1,19 @@
+location_id,location_name,city,latitude,longitude,location_type
+1,Chennai Central,Chennai,9.197402,74.52697,WAREHOUSE
+2,Vellore Central,Vellore,10.267364,75.73561,WAREHOUSE
+3,Bengaluru Central,Bengaluru,11.758409,77.085743,WAREHOUSE
+4,Hyderabad Central,Hyderabad,13.241377,78.223724,WAREHOUSE
+5,Mumbai Central,Mumbai,14.474627,79.72452,WAREHOUSE
+6,Pune Central,Pune,15.724531,80.933582,WAREHOUSE
+7,Delhi Central,Delhi,16.605945,82.296363,WAREHOUSE
+8,Kolkata Central,Kolkata,17.771338,83.589184,WAREHOUSE
+9,Ahmedabad Central,Ahmedabad,19.341563,85.00096,WAREHOUSE
+10,Coimbatore Central,Coimbatore,20.661282,86.323939,WAREHOUSE
+11,Kochi Central,Kochi,21.797524,87.759875,HUB
+12,Jaipur Central,Jaipur,22.793514,89.228182,CUSTOMER_ZONE
+13,Lucknow Central,Lucknow,24.428312,90.559844,HUB
+14,Indore Central,Indore,25.643275,91.961529,CUSTOMER_ZONE
+15,Nagpur Central,Nagpur,26.556259,93.074821,HUB
+16,Mysuru Central,Mysuru,28.212464,94.631342,HUB
+17,Visakhapatnam Central,Visakhapatnam,29.392873,96.133738,CUSTOMER_ZONE
+18,Madurai Central,Madurai,30.688947,97.182068,CUSTOMER_ZONE
