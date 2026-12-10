@@ -8,7 +8,9 @@ Built as a DBMS course project at VIT Vellore.
 
 ## Features
 
-- **Normalized Oracle schema**: 15 tables (users, vendors, products, warehouses, inventory, orders, payments, shipments, delivery routes, reviews and more) with constraints and indexes, in `CrownHaul_schema_oracle21c.sql`.
+- **Normalized Oracle schema**: 15 core tables (users, vendors, products, warehouses, inventory, orders, payments, shipments, delivery routes, reviews and more) with 26 foreign keys, including a composite one, and 31 named CHECK constraints. See [docs/DATABASE_DESIGN.md](docs/DATABASE_DESIGN.md) for the ER diagram and normalization analysis.
+- **Oracle features in use**: sequences, identity and virtual columns, 4 triggers (stock audit, automatic reorder requests, order status history, shipment date validation), a PL/SQL package that runs the shipment workflow, views with window functions (`RANK`, `RATIO_TO_REPORT`), a materialized view with a running total and growth (`SUM() OVER`, `LAG`), and a function-based unique index.
+- **Measured index tuning**: every index is justified with `EXPLAIN PLAN` and timings at 5,000 and at 250,000 orders, and every foreign key is indexed. See [docs/INDEX_TUNING.md](docs/INDEX_TUNING.md).
 - **Greedy fulfillment ranking**: every eligible vendor-warehouse option is normalized and scored (weights: price 40%, shipping 25%, rating 20%, stock 15%), with a per-option score breakdown so the choice is explainable.
 - **Dijkstra routing**: the `delivery_routes` table is loaded as a graph and the cheapest shipping route from warehouse to customer is computed with a priority queue.
 - **Multi-item matching**: a capacity-aware bipartite assignment of cart lines to warehouses that never exceeds stock and charges a route cost only once per warehouse used.
@@ -24,14 +26,16 @@ Built as a DBMS course project at VIT Vellore.
 | Database | Oracle Database 21c (XE) |
 | Backend | Python, FastAPI, Uvicorn, `python-oracledb` |
 | Frontend | React, Vite |
-| Tests | `unittest` (backend, no database needed), `node --test` (frontend) |
+| Tests | `unittest` (backend unit tests, no database needed; Oracle integration tests), `node --test` (frontend) |
 
 ## Project structure
 
 ```
 CrownHaul/
-├── CrownHaul_schema_oracle21c.sql   # tables, constraints, indexes
+├── CrownHaul_schema_oracle21c.sql   # core tables, constraints, indexes
+├── CrownHaul_advanced_oracle21c.sql # sequences, triggers, PL/SQL package, views, tuned indexes
 ├── load_data.py                     # loads dataset/*.csv into Oracle
+├── docs/                            # database design, index tuning evidence
 ├── dataset/                         # synthetic dataset (15 CSV files)
 ├── app/
 │   ├── db.py                        # Oracle connection from environment variables
@@ -40,10 +44,12 @@ CrownHaul/
 │   ├── routing.py                   # delivery graph + Dijkstra
 │   ├── matching.py                  # multi-item capacity-aware assignment
 │   ├── orders.py                    # transactional order placement and history
+│   ├── multi_orders.py              # whole-cart split orders in one transaction
+│   ├── admin.py                     # operations and reports on the Oracle views and package
 │   ├── catalog.py, context.py       # product catalog and customer context
 │   └── api/                         # FastAPI app, routes and schemas
-├── scripts/                         # command-line demos + dataset repair script
-├── tests/                           # backend unit tests
+├── scripts/                         # setup, demos, benchmarks, dataset repair
+├── tests/                           # backend unit tests + Oracle integration tests
 └── frontend/                        # React + Vite client
 ```
 
@@ -53,7 +59,12 @@ CrownHaul/
 
 - Python 3.10 or later
 - Node.js 18 or later
-- Oracle Database 21c XE (or any Oracle 21c instance) with a user for CrownHaul
+- Oracle Database 21c XE (or any Oracle 21c instance) with a user for CrownHaul. As SYSTEM, give that user the privileges it needs (Oracle XE's `RESOURCE` role does not include views):
+
+  ```sql
+  GRANT CONNECT, RESOURCE, CREATE VIEW, CREATE MATERIALIZED VIEW TO crownhaul;
+  ALTER USER crownhaul QUOTA UNLIMITED ON USERS;
+  ```
 
 ### 2. Configure the database connection
 
@@ -75,12 +86,14 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-Run `CrownHaul_schema_oracle21c.sql` as your CrownHaul user (in SQL Developer or SQL*Plus), then load the CSV data:
+Then build the whole database with one command: the core schema, the CSV data and the advanced objects.
 
 ```bash
-python test_connection.py   # checks the connection
-python load_data.py         # loads dataset/*.csv in dependency order
+python test_connection.py           # checks the connection
+python -m scripts.setup_database    # schema + data + sequences/triggers/package/views (about 10 s)
 ```
+
+`python -m scripts.setup_database --reset` drops everything in the schema and rebuilds it; it asks you to type the schema name first. To run the steps by hand instead (for example in SQL Developer): run `CrownHaul_schema_oracle21c.sql`, then `python load_data.py`, then `CrownHaul_advanced_oracle21c.sql`.
 
 ### 4. Start the API
 
@@ -114,6 +127,14 @@ Open <http://localhost:5173>.
 | POST | `/api/fulfillment/multi-item` | Best assignment for a multi-item cart |
 | POST | `/api/orders` | Place a single-item order (transactional) |
 | POST | `/api/orders/multi-item` | Optimize a whole cart and place it as one split order (transactional) |
+| GET | `/api/admin/inventory-status?status=LOW` | Stock position from `v_inventory_status` |
+| GET | `/api/admin/reorder-requests` | Reorder requests opened by `trg_inventory_reorder` |
+| POST | `/api/admin/inventory/{id}/restock` | Add stock via `crownhaul_ops.restock` |
+| POST | `/api/admin/shipments/{id}/status` | Advance a shipment via `crownhaul_ops.update_shipment_status` |
+| GET | `/api/admin/orders/{id}/status-history` | Order status history from `trg_order_status_history` |
+| GET | `/api/admin/vendor-performance` | Vendor leaderboard from `v_vendor_performance` |
+| GET | `/api/admin/monthly-revenue` | Monthly revenue from `mv_monthly_revenue` |
+| POST | `/api/admin/reports/refresh` | Refresh the materialized view |
 | GET | `/api/orders/{id}?user_id=` | Order details |
 | GET | `/api/users/{id}` | Customer context |
 | GET | `/api/users/{id}/orders` | Order history |
@@ -142,10 +163,19 @@ python -m scripts.concurrency_demo --stock 10 --buyers 40               # single
 python -m scripts.concurrency_demo --stock 10 --buyers 40 --mode cart   # 2-product split carts
 ```
 
+### Index tuning evidence
+
+```bash
+python -m scripts.explain_plans                    # EXPLAIN PLAN before/after each tuned index (sample data)
+python -m scripts.scale_benchmark --factor 50      # same at 250,000 orders, with timings (TEST database only)
+python -m scripts.setup_database --reset           # rebuild the test database afterwards
+```
+
 ## Running the tests
 
 ```bash
 python -m unittest discover -s tests -v   # backend (database calls mocked) + dataset checks
+CROWNHAUL_INTEGRATION=1 python -m unittest tests.test_oracle_integration -v   # real Oracle; every test rolls back
 cd frontend && npm test                   # frontend helpers
 ```
 
