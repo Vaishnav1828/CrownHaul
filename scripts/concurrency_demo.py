@@ -8,8 +8,9 @@ instant, every buyer on its own Oracle connection.  It then checks that:
 * the warehouse stock ended at zero and never went negative;
 * every committed order has its item, payment, fulfillment and shipment rows.
 
-Afterwards the demo deletes the orders it created and restores the original
-stock (pass --keep to leave them in place).
+Afterwards the demo deletes the orders it created, restores the original
+stock and removes the audit rows and reorder requests its stock changes
+triggered (pass --keep to leave everything in place).
 
     python -m scripts.concurrency_demo --product-id 75 --stock 10 --buyers 40
     python -m scripts.concurrency_demo --mode cart     # 2-product split carts
@@ -79,6 +80,13 @@ def main() -> None:
             raise SystemExit("No second product with enough stock for cart mode.")
         extra_product = int(row[0])
 
+    # Remember where the trigger logs end BEFORE touching any stock, so the
+    # cleanup removes everything the demo's own changes caused.
+    cursor.execute("SELECT NVL(MAX(audit_id), 0) FROM inventory_audit")
+    max_audit_before = int(cursor.fetchone()[0])
+    cursor.execute("SELECT NVL(MAX(request_id), 0) FROM reorder_requests")
+    max_request_before = int(cursor.fetchone()[0])
+
     # Snapshot, then leave exactly --stock units of the product in ONE warehouse.
     cursor.execute("SELECT inventory_id, quantity FROM inventory WHERE product_id = :p", p=product_id)
     original = {int(i): int(q) for i, q in cursor}
@@ -97,6 +105,11 @@ def main() -> None:
                    n=args.buyers)
     users = [int(r[0]) for r in cursor]
     setup.commit()
+    cursor.execute("SELECT inventory_id FROM inventory WHERE product_id = :p AND warehouse_id = :wh",
+                   p=product_id, wh=warehouse_id)
+    contested_inventory_id = int(cursor.fetchone()[0])
+    cursor.execute("SELECT NVL(MAX(audit_id), 0) FROM inventory_audit")
+    audit_after_setup = int(cursor.fetchone()[0])
 
     print(f"Product {product_id} ({product_name}): {args.stock} unit(s) left, all in warehouse {warehouse_id}.")
     print(f"{args.buyers} buyers ({args.mode} mode) will try to buy 1 unit each at the same instant...\n")
@@ -160,6 +173,12 @@ def main() -> None:
         before=max_order_before,
     )
     orders_made, payments_made, shipments_made, fulfillments_made = (int(v) for v in cursor.fetchone())
+    cursor.execute("SELECT COUNT(*) FROM inventory_audit WHERE inventory_id = :i AND audit_id > :b",
+                   i=contested_inventory_id, b=audit_after_setup)
+    audited_sales = int(cursor.fetchone()[0])
+    cursor.execute("SELECT COUNT(*) FROM reorder_requests WHERE inventory_id = :i AND status = 'OPEN'",
+                   i=contested_inventory_id)
+    open_requests = int(cursor.fetchone()[0])
 
     print(f"\nFinished in {wall:.2f} s.")
     checks = [
@@ -170,6 +189,9 @@ def main() -> None:
         (f"{orders_made} new order(s), each with a payment and shipment",
          orders_made == len(committed) and payments_made == len(committed) and shipments_made >= len(committed)),
         ("every order line has a fulfillment row", fulfillments_made >= len(committed)),
+        (f"audit trigger logged every sale ({audited_sales} stock change(s))", audited_sales == len(committed)),
+        (f"reorder trigger opened exactly one request for the sold-out stock (open: {open_requests})",
+         open_requests == 1 or args.stock == 0),
     ]
     for label, ok in checks:
         print(f"  [{'PASS' if ok else 'FAIL'}] {label}")
@@ -185,6 +207,10 @@ def main() -> None:
         cursor.execute("DELETE FROM orders WHERE order_id > :b", b=max_order_before)
         for inventory_id, quantity in {**original, **extra_original}.items():
             cursor.execute("UPDATE inventory SET quantity = :q WHERE inventory_id = :i", q=quantity, i=inventory_id)
+        # The triggers logged the demo's stock changes and opened reorder
+        # requests; remove those too so the demo leaves no trace.
+        cursor.execute("DELETE FROM reorder_requests WHERE request_id > :b", b=max_request_before)
+        cursor.execute("DELETE FROM inventory_audit WHERE audit_id > :b", b=max_audit_before)
         setup.commit()
         print("\nCleaned up: demo orders deleted and original stock restored (use --keep to keep them).")
     setup.close()

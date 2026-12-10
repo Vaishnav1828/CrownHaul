@@ -12,9 +12,8 @@ Every inventory row the plan touches is locked with ``SELECT ... FOR UPDATE``
 in a single global order, sorted by (warehouse_id, product_id), before any
 write.  Because every transaction acquires row locks in the same order, two
 carts that share stock can never deadlock: the later one simply waits for the
-earlier one to commit, then re-reads the committed quantity.  The ID tables
-are locked only after all inventory locks are held, the same order the
-single-item path in ``app.orders`` uses.
+earlier one to commit, then re-reads the committed quantity.  Keys come from
+Oracle sequences, so no table-level lock is taken at all.
 """
 
 from __future__ import annotations
@@ -29,11 +28,10 @@ from .db import get_connection
 from .matching import MultiItemMatchingResult, recommend_multi_item_fulfillment
 from .orders import (
     InventoryUnavailableError,
-    _lock_id_tables,
-    _next_id,
     _validate_user,
     build_tracking_number,
     estimate_delivery_days,
+    next_ids,
     validate_payment_method,
 )
 
@@ -148,16 +146,14 @@ def place_multi_item_order(
         demand = inventory_lock_order(plan)
         inventory_ids = _lock_inventory_rows(active, demand)
 
-        _lock_id_tables(active)
-        order_id = _next_id(active, "orders", "order_id")
-        first_item_id = _next_id(active, "order_items", "order_item_id")
-        payment_id = _next_id(active, "payments", "payment_id")
-        first_fulfillment_id = _next_id(active, "fulfillment", "fulfillment_id")
-        first_shipment_id = _next_id(active, "shipments", "shipment_id")
-
         assignments = sorted(plan.assignments, key=lambda a: a.line.line_id)
         warehouse_order = sorted({a.candidate.warehouse_id for a in assignments})
-        shipment_id_of = {wh: first_shipment_id + i for i, wh in enumerate(warehouse_order)}
+        order_id = next_ids(active, "order_id")[0]
+        payment_id = next_ids(active, "payment_id")[0]
+        item_ids = next_ids(active, "order_item_id", len(assignments))
+        fulfillment_ids = next_ids(active, "fulfillment_id", len(assignments))
+        shipment_ids = next_ids(active, "shipment_id", len(warehouse_order))
+        shipment_id_of = dict(zip(warehouse_order, shipment_ids, strict=True))
 
         lines: list[PlacedLine] = []
         shipments: dict[int, PlacedShipment] = {}
@@ -168,7 +164,7 @@ def place_multi_item_order(
             subtotal = round(candidate.unit_price * quantity, 2)
             product_amount = round(product_amount + subtotal, 2)
             lines.append(PlacedLine(
-                order_item_id=first_item_id + index, product_id=candidate.product_id,
+                order_item_id=item_ids[index], product_id=candidate.product_id,
                 product_name=candidate.product_name, quantity=quantity,
                 unit_price=candidate.unit_price, subtotal=subtotal,
                 vendor_name=candidate.vendor_name, warehouse_id=candidate.warehouse_id,
@@ -237,7 +233,7 @@ def place_multi_item_order(
                     VALUES (:fulfillment_id, :order_item_id, :vendor_id, :warehouse_id,
                             :quantity, :shipping_cost, :estimated_days, 'ALLOCATED')
                     """,
-                    fulfillment_id=first_fulfillment_id + index, order_item_id=line.order_item_id,
+                    fulfillment_id=fulfillment_ids[index], order_item_id=line.order_item_id,
                     vendor_id=assignments[index].candidate.vendor_id, warehouse_id=line.warehouse_id,
                     quantity=line.quantity,
                     shipping_cost=shipment.shipping_cost if first_for_warehouse else 0,

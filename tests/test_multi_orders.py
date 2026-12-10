@@ -37,6 +37,7 @@ class FakeCursor:
         self.connection = connection
         self.rowcount = 0
         self._row: tuple[object, ...] | None = None
+        self._rows: list[tuple[object, ...]] = []
 
     def __enter__(self) -> "FakeCursor":
         return self
@@ -54,13 +55,20 @@ class FakeCursor:
         elif "FROM INVENTORY" in sql and "FOR UPDATE" in sql:
             key = (params["warehouse_id"], params["product_id"])
             self._row = (1000 + params["warehouse_id"], self.connection.stock.get(key, 0))
-        elif "SELECT NVL(MAX(" in sql:
-            self._row = (500,)
+        elif ".NEXTVAL FROM DUAL" in sql:
+            sequence = sql.split("SELECT ")[1].split(".NEXTVAL")[0]
+            start = self.connection.next_value.get(sequence, 500)
+            count = int(params.get("count", 1))
+            self.connection.next_value[sequence] = start + count
+            self._rows = [(start + i,) for i in range(count)]
         elif "INSERT INTO SHIPMENTS" in sql and self.connection.fail_on_shipment:
             raise RuntimeError("deliberate shipment failure")
 
     def fetchone(self) -> tuple[object, ...] | None:
         return self._row
+
+    def fetchall(self) -> list[tuple[object, ...]]:
+        return list(self._rows)
 
 
 class FakeConnection:
@@ -68,6 +76,7 @@ class FakeConnection:
         self.stock = stock
         self.fail_on_shipment = fail_on_shipment
         self.log: list[tuple[str, dict[str, object]]] = []
+        self.next_value: dict[str, int] = {}
         self.commits = 0
         self.rollbacks = 0
 
@@ -115,14 +124,25 @@ class MultiItemOrderTests(unittest.TestCase):
         payment = connection.statements("INSERT INTO PAYMENTS")[0][1]
         self.assertEqual(payment["amount"], 665.0)
 
-    def test_inventory_is_locked_in_global_order_before_id_tables(self) -> None:
+    def test_inventory_is_locked_in_global_order_before_any_write(self) -> None:
         connection = FakeConnection(dict(PLENTY))
         self.place(connection)
         locks = [(p["warehouse_id"], p["product_id"]) for _, p in connection.statements("FOR UPDATE")]
         self.assertEqual(locks, sorted(locks))
-        first_table_lock = next(i for i, (sql, _) in enumerate(connection.log) if sql.startswith("LOCK TABLE"))
+        first_write = next(i for i, (sql, _) in enumerate(connection.log)
+                           if sql.startswith(("UPDATE", "INSERT")))
         last_row_lock = max(i for i, (sql, _) in enumerate(connection.log) if "FOR UPDATE" in sql)
-        self.assertLess(last_row_lock, first_table_lock)
+        self.assertLess(last_row_lock, first_write)
+        self.assertEqual(connection.statements("LOCK TABLE"), [])
+
+    def test_keys_come_from_sequences(self) -> None:
+        connection = FakeConnection(dict(PLENTY))
+        result = self.place(connection)
+        self.assertEqual(result.order_id, 500)
+        self.assertEqual([line.order_item_id for line in result.lines], [500, 501, 502])
+        self.assertEqual([s.shipment_id for s in result.shipments], [500, 501])
+        fulfillment_ids = [p["fulfillment_id"] for _, p in connection.statements("INSERT INTO FULFILLMENT")]
+        self.assertEqual(fulfillment_ids, [500, 501, 502])
 
     def test_same_product_lines_are_checked_against_combined_demand(self) -> None:
         self.assertEqual(inventory_lock_order(split_plan()), [(3, 20, 1), (7, 10, 3)])

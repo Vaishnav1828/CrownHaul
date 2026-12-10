@@ -3,6 +3,8 @@ import os
 from datetime import datetime
 from pathlib import Path
 
+import oracledb
+
 from app.db import get_connection
 
 # CSV files live in dataset/ next to this script; override with CROWNHAUL_CSV_DIR.
@@ -433,6 +435,17 @@ insert_many(
 )
 
 print("Reviews loaded:", len(rows))
+
+
+# Point the key sequences past the rows just loaded, so new orders never
+# reuse an ID.  The package exists once CrownHaul_advanced_oracle21c.sql
+# has been applied; before that there is nothing to sync.
+try:
+    cursor.callproc("crownhaul_ops.sync_sequences")
+    print("Key sequences synced past the loaded data.")
+except oracledb.DatabaseError:
+    print("Note: run CrownHaul_advanced_oracle21c.sql next to create sequences, "
+          "triggers and views (it syncs the sequences itself).")
 
 
 cursor.close()

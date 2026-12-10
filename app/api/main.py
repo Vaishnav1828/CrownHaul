@@ -14,7 +14,8 @@ from app.db import DatabaseConfigurationError
 from app.fulfillment import CustomerLocationNotFoundError, ProductNotFoundError
 from app.matching import MatchingLocationNotFoundError, MatchingProductNotFoundError
 from app.orders import InventoryUnavailableError, OrderNotFoundError
-from app.api.routes import fulfillment, locations, orders, products, users
+from app.admin import AdminNotFoundError, InvalidShipmentTransitionError
+from app.api.routes import admin, fulfillment, locations, orders, products, users
 
 
 app = FastAPI(title="CrownHaul API", version="0.1.0", description="Oracle-backed fulfillment optimization API")
@@ -34,6 +35,7 @@ app.include_router(fulfillment.router)
 app.include_router(orders.router)
 app.include_router(users.router)
 app.include_router(locations.router)
+app.include_router(admin.router)
 
 
 @app.get("/api/health", tags=["health"])
@@ -47,6 +49,11 @@ async def not_found_handler(_request: Request, error: ValueError) -> JSONRespons
 
 async def location_not_found_handler(_request: Request, error: ValueError) -> JSONResponse:
     return JSONResponse(status_code=404, content={"detail": str(error)})
+
+
+@app.exception_handler(InvalidShipmentTransitionError)
+async def shipment_transition_handler(_request: Request, error: InvalidShipmentTransitionError) -> JSONResponse:
+    return JSONResponse(status_code=409, content={"detail": str(error)})
 
 
 @app.exception_handler(InventoryUnavailableError)
@@ -69,7 +76,7 @@ async def validation_error_handler(_request: Request, error: ValueError) -> JSON
     return JSONResponse(status_code=422, content={"detail": str(error)})
 
 
-for _error_type in (CatalogProductNotFoundError, ProductNotFoundError, MatchingProductNotFoundError, OrderNotFoundError, UserContextNotFoundError):
+for _error_type in (CatalogProductNotFoundError, ProductNotFoundError, MatchingProductNotFoundError, OrderNotFoundError, UserContextNotFoundError, AdminNotFoundError):
     app.add_exception_handler(_error_type, not_found_handler)
 for _error_type in (CustomerLocationNotFoundError, MatchingLocationNotFoundError):
     app.add_exception_handler(_error_type, location_not_found_handler)

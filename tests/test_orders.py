@@ -38,6 +38,7 @@ class FakeCursor:
         self.connection = connection
         self.rowcount = 0
         self._row: tuple[object, ...] | None = None
+        self._rows: list[tuple[object, ...]] = []
 
     def __enter__(self) -> "FakeCursor":
         return self
@@ -53,17 +54,11 @@ class FakeCursor:
             self._row = ("CUSTOMER",)
         elif "SELECT INVENTORY_ID, QUANTITY FROM INVENTORY" in normalized:
             self._row = (99, 10)
-        elif "SELECT NVL(MAX(" in normalized:
-            if "ORDER_ITEM_ID" in normalized:
-                self._row = (6001,)
-            elif "PAYMENT_ID" in normalized:
-                self._row = (6002,)
-            elif "FULFILLMENT_ID" in normalized:
-                self._row = (6003,)
-            elif "SHIPMENT_ID" in normalized:
-                self._row = (6004,)
-            else:
-                self._row = (6000,)
+        elif ".NEXTVAL FROM DUAL" in normalized:
+            base = {"ORDERS_SEQ": 6000, "ORDER_ITEMS_SEQ": 6001, "PAYMENTS_SEQ": 6002,
+                    "FULFILLMENT_SEQ": 6003, "SHIPMENTS_SEQ": 6004}
+            sequence = normalized.split("SELECT ")[1].split(".NEXTVAL")[0]
+            self._rows = [(base[sequence] + i,) for i in range(int(_params.get("count", 1)))]
         elif "INSERT INTO SHIPMENTS" in normalized and self.connection.fail_on_shipment:
             raise RuntimeError("deliberate shipment insert failure")
         else:
@@ -71,6 +66,9 @@ class FakeCursor:
 
     def fetchone(self) -> tuple[object, ...] | None:
         return self._row
+
+    def fetchall(self) -> list[tuple[object, ...]]:
+        return list(self._rows)
 
 
 class FakeConnection:
@@ -139,6 +137,18 @@ class OrderBusinessRuleTests(unittest.TestCase):
         self.assertEqual(connection.rollback_count, 1)
         self.assertTrue(any("INSERT INTO ORDERS" in sql for sql in connection.statements))
         self.assertTrue(any("INSERT INTO PAYMENTS" in sql for sql in connection.statements))
+
+    def test_ids_come_from_sequences_without_table_locks(self) -> None:
+        connection = FakeConnection()
+        result = place_order(
+            user_id=1, product_id=114, quantity=1, customer_location_id=1,
+            payment_method="UPI", connection=connection,
+            recommendation_service=feasible_recommendation,
+        )
+        self.assertEqual(result.order_id, 6000)
+        self.assertEqual(result.shipment.shipment_id, 6004)
+        self.assertFalse(any(sql.startswith("LOCK TABLE") for sql in connection.statements))
+        self.assertFalse(any("MAX(" in sql for sql in connection.statements))
 
 
 if __name__ == "__main__":

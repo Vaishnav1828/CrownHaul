@@ -18,13 +18,17 @@ from .fulfillment import (
 
 
 VALID_PAYMENT_METHODS = frozenset({"UPI", "CARD", "NET_BANKING", "COD"})
-ID_TABLES = (
-    ("orders", "order_id"),
-    ("order_items", "order_item_id"),
-    ("payments", "payment_id"),
-    ("fulfillment", "fulfillment_id"),
-    ("shipments", "shipment_id"),
-)
+# Generated keys come from Oracle sequences (CrownHaul_advanced_oracle21c.sql).
+# Sequences hand out unique values without locking any table, so concurrent
+# orders only ever wait on the inventory rows they actually share.  A rolled
+# back order leaves a gap in the numbering, which is expected.
+ID_SEQUENCES = {
+    "order_id": "orders_seq",
+    "order_item_id": "order_items_seq",
+    "payment_id": "payments_seq",
+    "fulfillment_id": "fulfillment_seq",
+    "shipment_id": "shipments_seq",
+}
 
 
 class UserNotEligibleError(ValueError):
@@ -168,27 +172,22 @@ def _lock_inventory_and_recheck(
     return int(row[0])
 
 
-def _lock_id_tables(connection: oracledb.Connection) -> None:
-    """Serialize MAX(id)+1 allocation because this schema has no sequences."""
+def next_ids(connection: oracledb.Connection, column_name: str, count: int = 1) -> list[int]:
+    """Draw ``count`` new keys for ``column_name`` from its Oracle sequence."""
 
+    sequence = ID_SEQUENCES[column_name]  # fixed allow-list, never user input
     with connection.cursor() as cursor:
-        for table_name, _ in ID_TABLES:
-            cursor.execute(f"LOCK TABLE {table_name} IN EXCLUSIVE MODE")
-
-
-def _next_id(connection: oracledb.Connection, table_name: str, column_name: str) -> int:
-    with connection.cursor() as cursor:
-        cursor.execute(f"SELECT NVL(MAX({column_name}), 0) + 1 FROM {table_name}")
-        row = cursor.fetchone()
-    return int(row[0])
+        cursor.execute(
+            f"SELECT {sequence}.NEXTVAL FROM dual CONNECT BY LEVEL <= :count", count=count
+        )
+        values = [int(row[0]) for row in cursor.fetchall()]
+    if len(values) != count:
+        raise RuntimeError(f"Sequence {sequence} returned {len(values)} value(s), expected {count}.")
+    return values
 
 
 def _allocate_ids(connection: oracledb.Connection) -> dict[str, int]:
-    _lock_id_tables(connection)
-    return {
-        column_name: _next_id(connection, table_name, column_name)
-        for table_name, column_name in ID_TABLES
-    }
+    return {column_name: next_ids(connection, column_name)[0] for column_name in ID_SEQUENCES}
 
 
 def _decrease_inventory(
