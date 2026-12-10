@@ -31,7 +31,9 @@ test('each role gets its own navigation and home', () => {
   assert.deepEqual(navFor('VENDOR').map(([v]) => v), ['vendor'])
   assert.deepEqual(navFor('CUSTOMER').map(([v]) => v), ['catalog', 'orders', 'cart'])
   assert.equal(homeFor('ADMIN'), 'admin')
-  assert.equal(homeFor(undefined), 'catalog')
+  assert.equal(homeFor(undefined), 'home')
+  assert.equal(homeFor('CUSTOMER'), 'home')
+  assert.ok(canOpen(undefined, 'home') && !canOpen('VENDOR', 'home'))
 })
 
 test('views are limited by role', () => {

@@ -2,14 +2,21 @@
 
 from fastapi import APIRouter, Query
 
-from app.catalog import get_product, get_product_vendor_listings, list_products
+from app.catalog import get_product, get_product_vendor_listings, list_categories, list_products
 from app.api.schemas import (
+    CategoryResponse,
     ProductDetailResponse, ProductPageResponse, ProductResponse,
     VendorComparisonResponse, VendorListingResponse,
 )
 
 
 router = APIRouter(prefix="/api/products", tags=["products"])
+categories_router = APIRouter(prefix="/api/categories", tags=["products"])
+
+
+@categories_router.get("", response_model=list[CategoryResponse])
+def categories() -> list[CategoryResponse]:
+    return [CategoryResponse(**row) for row in list_categories()]
 
 
 def _product_response(product: object) -> ProductResponse:

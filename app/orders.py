@@ -460,7 +460,7 @@ def get_user_order_history(
                 LEFT JOIN fulfillment f ON f.order_item_id = oi.order_item_id
                 LEFT JOIN vendors v ON v.vendor_id = f.vendor_id
                 LEFT JOIN warehouses w ON w.warehouse_id = f.warehouse_id
-                LEFT JOIN shipments s ON s.order_id = o.order_id
+                LEFT JOIN shipments s ON s.order_id = o.order_id AND s.warehouse_id = f.warehouse_id
                 WHERE o.user_id = :user_id
                 ORDER BY o.order_date DESC, o.order_id DESC, oi.order_item_id
                 """,

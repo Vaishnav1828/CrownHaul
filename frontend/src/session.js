@@ -22,19 +22,19 @@ export function clearSession(storage = globalThis.localStorage) {
 export function navFor(role) {
   if (role === 'VENDOR') return [['vendor', 'Vendor dashboard']]
   if (role === 'ADMIN') return [['admin', 'Analytics'], ['catalog', 'Catalog']]
-  return [['catalog', 'Catalog'], ['orders', 'My Orders'], ['cart', 'Cart']]
+  return [['catalog', 'Catalog'], ['orders', 'My orders'], ['cart', 'Cart']]
 }
 
 export function homeFor(role) {
-  return role === 'VENDOR' ? 'vendor' : role === 'ADMIN' ? 'admin' : 'catalog'
+  return role === 'VENDOR' ? 'vendor' : role === 'ADMIN' ? 'admin' : 'home'
 }
 
 // Views each role may open; anything else falls back to the role's home.
 const ALLOWED = {
-  CUSTOMER: ['catalog', 'details', 'cart', 'checkout', 'orders', 'order', 'success', 'multi-success'],
+  CUSTOMER: ['home', 'catalog', 'details', 'cart', 'checkout', 'orders', 'order', 'success', 'multi-success'],
   VENDOR: ['vendor'],
   ADMIN: ['admin', 'catalog', 'details', 'order'],
-  GUEST: ['catalog', 'details', 'cart', 'login'],
+  GUEST: ['home', 'catalog', 'details', 'cart', 'login'],
 }
 
 export function canOpen(role, view) {

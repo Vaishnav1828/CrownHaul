@@ -24,6 +24,8 @@ class ProductResponse(BaseModel):
     product_name: str
     brand: str | None = None
     description: str | None = None
+    min_price: float | None = None
+    seller_count: int = 0
 
 
 class CustomerContextResponse(BaseModel):
@@ -37,6 +39,28 @@ class DeliveryLocationResponse(BaseModel):
     location_name: str
     city: str
     location_type: str
+    latitude: float | None = None
+    longitude: float | None = None
+
+
+class CategoryResponse(BaseModel):
+    category_id: int
+    category_name: str
+    product_count: int
+
+
+class RouteEdgeResponse(BaseModel):
+    route_id: int
+    source_location_id: int
+    destination_location_id: int
+    distance_km: float
+    travel_time_min: int
+    shipping_cost: float
+
+
+class NetworkResponse(BaseModel):
+    locations: list[DeliveryLocationResponse]
+    routes: list[RouteEdgeResponse]
 
 
 class VendorListingResponse(BaseModel):

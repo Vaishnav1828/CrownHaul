@@ -29,6 +29,8 @@ const post = (path, payload) => request(path, { method: 'POST', body: JSON.strin
 export const api = {
   health: () => request('/api/health'),
   locations: () => request('/api/locations'),
+  network: () => request('/api/network'),
+  categories: () => request('/api/categories'),
   login: (email, password) => post('/api/auth/login', { email, password }),
   me: () => request('/api/me'),
   products: ({ search = '', category = '', page = 1, pageSize = 12 } = {}) => {

@@ -211,5 +211,36 @@ class OracleIntegrationTests(unittest.TestCase):
         self.assertEqual(missing, 0)
 
 
+    def test_catalog_offers_and_categories_match_the_listings(self) -> None:
+        from app.catalog import list_categories, list_products
+        categories = list_categories(connection=self.connection)
+        self.assertEqual(len(categories), 12)
+        self.assertEqual(sum(c["product_count"] for c in categories), list_products(page_size=1, connection=self.connection).total)
+        product = list_products(page_size=1, connection=self.connection).items[0]
+        self.cursor.execute(
+            """
+            SELECT MIN(vp.price), COUNT(DISTINCT vp.vendor_id)
+            FROM vendor_products vp JOIN vendors v ON v.vendor_id = vp.vendor_id
+            JOIN warehouses w ON w.vendor_id = vp.vendor_id
+            JOIN inventory i ON i.warehouse_id = w.warehouse_id AND i.product_id = vp.product_id
+            WHERE vp.product_id = :pid AND v.status = 'ACTIVE' AND vp.status = 'ACTIVE' AND i.quantity > 0
+            """, pid=product.product_id)
+        low, sellers = self.cursor.fetchone()
+        self.assertAlmostEqual(product.min_price, float(low), places=2)
+        self.assertEqual(product.seller_count, sellers)
+
+    def test_order_history_has_one_row_per_item_and_warehouse(self) -> None:
+        from app.orders import get_user_order_history
+        self.cursor.execute("""
+            SELECT o.user_id FROM orders o JOIN shipments s ON s.order_id = o.order_id
+            GROUP BY o.order_id, o.user_id HAVING COUNT(*) > 1 FETCH FIRST 1 ROWS ONLY""")
+        row = self.cursor.fetchone()
+        if row is None:
+            self.skipTest("no split order in the data")
+        rows = get_user_order_history(int(row[0]), connection=self.connection)
+        keys = [(r.order_id, r.product_name, r.warehouse_name) for r in rows]
+        self.assertEqual(len(keys), len(set(keys)))
+
+
 if __name__ == "__main__":
     unittest.main()

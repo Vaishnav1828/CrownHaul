@@ -20,7 +20,13 @@ Built as a DBMS course project at VIT Vellore.
 - **Transactional ordering**: order, order items, payment, fulfillment and shipment rows are written together; inventory rows are locked, and any failure rolls everything back.
 - **REST API**: FastAPI backend with typed request/response schemas and clear error codes (404 not found, 409 out of stock, 503 database unavailable).
 - **Login with three roles**: customers shop, check out and see only their own orders; vendors get a dashboard of their sales, a dispatch queue to move shipments and their stock with restocking, limited to their own warehouses; admins get marketplace analytics. Passwords are hashed with PBKDF2, logins use signed expiring tokens, and the database itself enforces that a vendor account belongs to a vendor.
-- **React frontend**: browse products, compare vendors, get a smart fulfillment recommendation, optimize and check out a whole cart, view order history, plus the vendor dashboard and admin analytics (monthly revenue chart, vendor leaderboard, stock alerts).
+- **React frontend**: a dark "night freight" design built around a live map of India's road network. The home page plays the cheapest route between cities, each product's recommendation draws the chosen road (with the other warehouses' routes dotted), and a split cart shows one route per shipment. Customers browse by category with the lowest live price and seller count on every product, compare vendors, check out one item or the whole cart and see their orders; vendors and admins get their dashboards (monthly revenue chart, vendor leaderboard, stock alerts).
+
+![Home page: the cheapest route from Chennai to Jaipur on the road network](docs/screenshots/home.jpg)
+
+| Product recommendation | Whole-cart split order |
+| --- | --- |
+| ![Recommendation with the chosen route](docs/screenshots/product.jpg) | ![A cart split into two shipments, each with its route](docs/screenshots/cart_split.jpg) |
 
 ## Tech stack
 
@@ -28,7 +34,7 @@ Built as a DBMS course project at VIT Vellore.
 | --- | --- |
 | Database | Oracle Database 21c (XE) |
 | Backend | Python, FastAPI, Uvicorn, `python-oracledb` |
-| Frontend | React, Vite |
+| Frontend | React, Vite, Archivo (variable font, bundled) |
 | Tests | `unittest` (backend unit tests, no database needed; Oracle integration tests), `node --test` (frontend) |
 
 ## Project structure
@@ -138,10 +144,12 @@ Endpoints marked 🔒 need an `Authorization: Bearer <token>` header from `/api/
 | GET | `/api/me` | 🔒 any: the logged-in user |
 | GET | `/api/me/orders` | 🔒 customer: your order history |
 | GET | `/api/health` | Health check |
-| GET | `/api/products` | Paged product catalog |
+| GET | `/api/products` | Paged product catalog, with each product's lowest live price and number of sellers |
 | GET | `/api/products/{id}` | Product details |
 | GET | `/api/products/{id}/vendors` | Compare vendors for a product |
 | GET | `/api/locations` | Delivery locations |
+| GET | `/api/network` | Locations with coordinates and every road, for the map |
+| GET | `/api/categories` | Categories with their product counts |
 | POST | `/api/fulfillment/recommend` | Best fulfillment option for one product |
 | POST | `/api/fulfillment/multi-item` | Best assignment for a multi-item cart |
 | POST | `/api/orders` | 🔒 customer: place a single-item order (transactional) |

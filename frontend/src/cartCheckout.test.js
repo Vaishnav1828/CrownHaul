@@ -35,3 +35,13 @@ test('groups plan lines into one shipment per warehouse', () => {
   assert.equal(groups[0].productCost, 250.5)
   assert.equal(groups[0].shippingCost, 40)
 })
+
+test('each warehouse group gets the road its candidate travels', async () => {
+  const { routesForGroups } = await import('./cartCheckout.js')
+  const plan = { candidates: [
+    { vendor_name: 'A', warehouse_name: 'W1', route: { location_ids: [1, 2] } },
+    { vendor_name: 'B', warehouse_name: 'W2', route: { location_ids: [3, 4, 2] } },
+  ] }
+  const groups = [{ vendorName: 'B', warehouseName: 'W2' }, { vendorName: 'C', warehouseName: 'W9' }]
+  assert.deepEqual(routesForGroups(plan, groups), [[3, 4, 2]])
+})

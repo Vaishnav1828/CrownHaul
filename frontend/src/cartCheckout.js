@@ -47,3 +47,10 @@ export function groupPlanByWarehouse(plan) {
   }
   return [...groups.values()]
 }
+
+// The road each warehouse group travels, taken from the plan's candidates
+// (assignments carry names only). Groups with no matching candidate are skipped.
+export function routesForGroups(plan, groups) {
+  return groups.map((group) => plan.candidates.find((c) => c.vendor_name === group.vendorName && c.warehouse_name === group.warehouseName))
+    .filter(Boolean).map((candidate) => candidate.route.location_ids)
+}

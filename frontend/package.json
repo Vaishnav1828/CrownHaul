@@ -10,10 +10,10 @@
     "test": "node --test src/*.test.js"
   },
   "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.1",
     "@vitejs/plugin-react": "latest",
-    "vite": "latest",
     "react": "latest",
-    "react-dom": "latest"
-  },
-  "devDependencies": {}
+    "react-dom": "latest",
+    "vite": "latest"
+  }
 }

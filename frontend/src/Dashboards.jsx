@@ -10,7 +10,7 @@ function Tile({ label, value, note }) {
 }
 
 function StockBadge({ status }) {
-  return <span className={`badge badge-${status.toLowerCase()}`}>{status === 'OK' ? '●' : '▲'} {STATUS_LABEL[status] || status}</span>
+  return <span className={`badge badge-${status.toLowerCase()}`}><i aria-hidden="true">{status === 'OK' ? '●' : '▲'}</i>{STATUS_LABEL[status] || status}</span>
 }
 
 // ---------------------------------------------------------------- vendor
@@ -26,34 +26,34 @@ export function VendorDashboard({ user }) {
   if (!data) return <main className="page">{error ? <div className="notice error">{error}</div> : <div className="loading">Loading your dashboard…</div>}</main>
   const p = data.performance; const counts = data.shipment_counts
   return <main className="page dashboard">
-    <section className="section-intro"><p className="eyebrow">VENDOR DASHBOARD</p><h1>{user.vendor_name || p.vendor_name}</h1>
+    <section className="section-intro"><p className="kicker">Vendor dashboard</p><h1>{user.vendor_name || p.vendor_name}</h1>
       <p>Your sales, the shipments waiting to leave your warehouses, and your stock. You only see and change your own warehouses.</p></section>
     {error && <div className="notice error">{error}</div>}
     <div className="tiles">
       <Tile label="Revenue" value={crore(p.revenue)} note={`${p.revenue_share_pct}% of marketplace`} />
       <Tile label="Revenue rank" value={`#${p.revenue_rank}`} note="among all vendors" />
       <Tile label="Units sold" value={Number(p.units_sold).toLocaleString('en-IN')} note={`${Number(p.orders_fulfilled).toLocaleString('en-IN')} orders`} />
-      <Tile label="To dispatch" value={(counts.CREATED || 0).toLocaleString('en-IN')} note={`${(counts.IN_TRANSIT || 0).toLocaleString('en-IN')} in transit · ${(counts.DELIVERED || 0).toLocaleString('en-IN')} delivered`} />
+      <Tile label="To dispatch" value={(counts.CREATED || 0).toLocaleString('en-IN')} note={`${(counts.IN_TRANSIT || 0).toLocaleString('en-IN')} in transit, ${(counts.DELIVERED || 0).toLocaleString('en-IN')} delivered`} />
     </div>
 
-    <section className="panel"><div className="section-title"><div><p className="eyebrow">DISPATCH QUEUE</p><h2>Shipments to move</h2></div><span className="pill">most urgent 15 waiting · 15 in transit</span></div>
+    <section className="panel"><div className="section-title"><h2>Shipments to move</h2><span className="muted">The 15 most urgent waiting and the 15 most urgent in transit</span></div>
       {data.dispatch_queue.length === 0 ? <p className="muted">Nothing waiting. All shipments are delivered.</p> :
       <div className="table-wrap"><table><thead><tr><th>Shipment</th><th>Order</th><th>Items</th><th>From</th><th>To</th><th>Due</th><th>Status</th><th></th></tr></thead><tbody>
         {data.dispatch_queue.map((s) => { const next = s.shipment_status === 'CREATED' ? 'IN_TRANSIT' : 'DELIVERED'; return <tr key={s.shipment_id}>
           <td>#{s.shipment_id}</td><td>#{s.order_id}</td><td className="items-cell">{s.items}</td><td>{s.warehouse_name}</td><td>{s.destination_city}</td><td>{shortDate(s.estimated_delivery_date)}</td>
-          <td><span className="pill">{s.shipment_status === 'CREATED' ? 'Waiting' : 'In transit'}</span></td>
-          <td><button className="button secondary small" disabled={busy === `s${s.shipment_id}`} onClick={() => act(`s${s.shipment_id}`, () => api.vendorShipmentStatus(s.shipment_id, next))}>{next === 'IN_TRANSIT' ? 'Mark in transit' : 'Mark delivered'}</button></td>
+          <td><span className={`status status-${s.shipment_status.toLowerCase()}`}>{s.shipment_status === 'CREATED' ? 'Waiting' : 'In transit'}</span></td>
+          <td><button className="button ghost small" disabled={busy === `s${s.shipment_id}`} onClick={() => act(`s${s.shipment_id}`, () => api.vendorShipmentStatus(s.shipment_id, next))}>{next === 'IN_TRANSIT' ? 'Mark in transit' : 'Mark delivered'}</button></td>
         </tr> })}
       </tbody></table></div>}
     </section>
 
-    <section className="panel"><div className="section-title"><div><p className="eyebrow">STOCK</p><h2>Your inventory</h2></div><span className="pill">{data.open_reorders.length} open reorder request(s)</span></div>
+    <section className="panel"><div className="section-title"><h2>Your inventory</h2><span className="muted">{data.open_reorders.length} open reorder {data.open_reorders.length === 1 ? 'request' : 'requests'}</span></div>
       <div className="table-wrap"><table><thead><tr><th>Product</th><th>Warehouse</th><th>Quantity</th><th>Reorder level</th><th>Status</th><th>Restock</th></tr></thead><tbody>
         {data.inventory.map((i) => <tr key={i.inventory_id}>
           <td>{i.product_name}</td><td>{i.warehouse_name}</td><td>{i.quantity}</td><td>{i.reorder_level}</td>
           <td><StockBadge status={i.stock_status} />{i.reorder_open === 'Y' && <span className="muted"> · reorder raised</span>}</td>
           <td className="restock-cell"><input type="number" min="1" placeholder="Qty" value={restock[i.inventory_id] || ''} onChange={(event) => setRestock({ ...restock, [i.inventory_id]: event.target.value })} />
-            <button className="button secondary small" disabled={!Number(restock[i.inventory_id]) || busy === `i${i.inventory_id}`} onClick={() => act(`i${i.inventory_id}`, async () => { await api.vendorRestock(i.inventory_id, Number(restock[i.inventory_id])); setRestock({ ...restock, [i.inventory_id]: '' }) })}>Add</button></td>
+            <button className="button ghost small" disabled={!Number(restock[i.inventory_id]) || busy === `i${i.inventory_id}`} onClick={() => act(`i${i.inventory_id}`, async () => { await api.vendorRestock(i.inventory_id, Number(restock[i.inventory_id])); setRestock({ ...restock, [i.inventory_id]: '' }) })}>Add</button></td>
         </tr>)}
       </tbody></table></div>
     </section>
@@ -83,7 +83,7 @@ function RevenueChart({ months }) {
         </g>
       })}
     </svg>
-    {hover !== null && <div className="chart-tooltip" style={{ left: `${((left + slot * hover + slot / 2) / width) * 100}%` }}>
+    {hover !== null && <div className="chart-tooltip" style={{ left: `${Math.min(84, Math.max(16, ((left + slot * hover + slot / 2) / width) * 100))}%` }}>
       <strong>{monthLabel(months[hover].month_start, true)}</strong>
       <span>Revenue {money(months[hover].revenue)}</span><span>{months[hover].orders.toLocaleString('en-IN')} orders · avg {money(months[hover].avg_order_value)}</span>
       {months[hover].growth_pct !== null && <span>{months[hover].growth_pct > 0 ? '+' : ''}{months[hover].growth_pct}% vs previous month</span>}
@@ -106,7 +106,7 @@ export function AdminDashboard() {
   if (!months) return <main className="page">{error ? <div className="notice error">{error}</div> : <div className="loading">Loading analytics…</div>}</main>
   const revenue = months.reduce((sum, m) => sum + m.revenue, 0); const orders = months.reduce((sum, m) => sum + m.orders, 0)
   return <main className="page dashboard">
-    <section className="section-intro"><p className="eyebrow">ADMIN ANALYTICS</p><h1>Marketplace overview</h1>
+    <section className="section-intro"><p className="kicker">Admin analytics</p><h1>Marketplace overview</h1>
       <p>Built on the Oracle reporting objects: <code>mv_monthly_revenue</code>, <code>v_vendor_performance</code> and <code>v_inventory_status</code>.</p></section>
     {error && <div className="notice error">{error}</div>}
     <div className="tiles">
@@ -115,16 +115,16 @@ export function AdminDashboard() {
       <Tile label="Top vendor" value={vendors[0]?.vendor_name || '—'} note={vendors[0] ? `${vendors[0].revenue_share_pct}% of revenue` : ''} />
       <Tile label="Stock alerts" value={low.length} note={`${reorders.length} open reorder request(s)`} />
     </div>
-    <section className="panel"><div className="section-title"><div><p className="eyebrow">REVENUE</p><h2>Monthly revenue</h2></div>
-      <button className="button secondary small" disabled={refreshing} onClick={refresh}>{refreshing ? 'Refreshing…' : 'Refresh report'}</button></div>
+    <section className="panel"><div className="section-title"><h2>Monthly revenue</h2>
+      <button className="button ghost small" disabled={refreshing} onClick={refresh}>{refreshing ? 'Refreshing…' : 'Refresh report'}</button></div>
       <RevenueChart months={months} />
     </section>
-    <section className="panel"><div className="section-title"><div><p className="eyebrow">VENDORS</p><h2>Leaderboard</h2></div><span className="pill">RANK() · RATIO_TO_REPORT()</span></div>
+    <section className="panel"><div className="section-title"><h2>Vendor leaderboard</h2><span className="muted">Top 10 by revenue</span></div>
       <div className="table-wrap"><table><thead><tr><th>Rank</th><th>Vendor</th><th>Revenue</th><th>Share</th><th>Units</th><th>Orders</th><th>Avg review</th></tr></thead><tbody>
         {vendors.filter((v) => v.revenue > 0).slice(0, 10).map((v) => <tr key={v.vendor_id}><td>#{v.revenue_rank}</td><td>{v.vendor_name}</td><td>{crore(v.revenue)}</td><td>{v.revenue_share_pct}%</td><td>{Number(v.units_sold).toLocaleString('en-IN')}</td><td>{Number(v.orders_fulfilled).toLocaleString('en-IN')}</td><td>{v.avg_review_rating ?? '—'}</td></tr>)}
       </tbody></table></div>
     </section>
-    <section className="panel"><div className="section-title"><div><p className="eyebrow">STOCK ALERTS</p><h2>Low and out-of-stock items</h2></div></div>
+    <section className="panel"><div className="section-title"><h2>Low and out-of-stock items</h2></div>
       {low.length === 0 ? <p className="muted">All stock is above its reorder level.</p> :
       <div className="table-wrap"><table><thead><tr><th>Product</th><th>Warehouse</th><th>Vendor</th><th>Quantity</th><th>Reorder level</th><th>Status</th></tr></thead><tbody>
         {low.map((i) => <tr key={i.inventory_id}><td>{i.product_name}</td><td>{i.warehouse_name}</td><td>{i.vendor_name}</td><td>{i.quantity}</td><td>{i.reorder_level}</td><td><StockBadge status={i.stock_status} />{i.reorder_open === 'Y' && <span className="muted"> · reorder raised</span>}</td></tr>)}

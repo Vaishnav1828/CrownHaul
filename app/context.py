@@ -30,6 +30,8 @@ class DeliveryLocation:
     location_name: str
     city: str
     location_type: str
+    latitude: float | None = None
+    longitude: float | None = None
 
 
 def get_customer_context(
@@ -58,6 +60,30 @@ def get_customer_context(
             active_connection.close()
 
 
+def list_route_edges(*, connection: oracledb.Connection | None = None) -> list[dict[str, object]]:
+    """Every delivery route, for drawing the network map."""
+
+    owns_connection = connection is None
+    active_connection = connection or get_connection()
+    try:
+        with active_connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT route_id, source_location_id, destination_location_id,
+                       distance_km, travel_time_min, shipping_cost
+                FROM delivery_routes ORDER BY route_id
+                """
+            )
+            return [
+                {"route_id": int(r[0]), "source_location_id": int(r[1]), "destination_location_id": int(r[2]),
+                 "distance_km": float(r[3]), "travel_time_min": int(r[4]), "shipping_cost": float(r[5])}
+                for r in cursor
+            ]
+    finally:
+        if owns_connection:
+            active_connection.close()
+
+
 def list_delivery_locations(
     *, connection: oracledb.Connection | None = None
 ) -> tuple[DeliveryLocation, ...]:
@@ -69,13 +95,15 @@ def list_delivery_locations(
         with active_connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT location_id, location_name, city, location_type
+                SELECT location_id, location_name, city, location_type, latitude, longitude
                 FROM locations
                 ORDER BY city, location_name, location_id
                 """
             )
             return tuple(
-                DeliveryLocation(int(row[0]), str(row[1]), str(row[2]), str(row[3]))
+                DeliveryLocation(int(row[0]), str(row[1]), str(row[2]), str(row[3]),
+                                 None if row[4] is None else float(row[4]),
+                                 None if row[5] is None else float(row[5]))
                 for row in cursor
             )
     finally:

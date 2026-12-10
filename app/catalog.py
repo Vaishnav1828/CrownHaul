@@ -21,6 +21,8 @@ class CatalogProduct:
     product_name: str
     brand: str | None
     description: str | None
+    min_price: float | None = None
+    seller_count: int = 0
 
 
 @dataclass(frozen=True)
@@ -52,6 +54,8 @@ def _product_from_row(row: tuple[object, ...]) -> CatalogProduct:
         product_name=str(row[3]),
         brand=row[4],
         description=row[5],
+        min_price=float(row[6]) if len(row) > 6 and row[6] is not None else None,
+        seller_count=int(row[7]) if len(row) > 7 and row[7] is not None else 0,
     )
 
 
@@ -79,13 +83,26 @@ def list_products(
             total = int(cursor.fetchone()[0])
             cursor.execute(
                 f"""
-                SELECT product_id, category_id, category_name, product_name, brand, description
+                SELECT product_id, category_id, category_name, product_name, brand, description,
+                       min_price, seller_count
                 FROM (
                     SELECT p.product_id, p.category_id, c.category_name, p.product_name,
-                           p.brand, p.description,
+                           p.brand, p.description, offers.min_price, NVL(offers.seller_count, 0) AS seller_count,
                            ROW_NUMBER() OVER (ORDER BY p.product_id) AS row_number
                     FROM products p
                     JOIN categories c ON c.category_id = p.category_id
+                    LEFT JOIN (
+                        -- live offers: active listings with stock in the vendor's own warehouse
+                        SELECT vp.product_id, MIN(vp.price) AS min_price,
+                               COUNT(DISTINCT vp.vendor_id) AS seller_count
+                          FROM vendor_products vp
+                          JOIN vendors v ON v.vendor_id = vp.vendor_id AND v.status = 'ACTIVE'
+                          JOIN warehouses w ON w.vendor_id = vp.vendor_id
+                          JOIN inventory i ON i.warehouse_id = w.warehouse_id
+                                          AND i.product_id = vp.product_id AND i.quantity > 0
+                         WHERE vp.status = 'ACTIVE'
+                         GROUP BY vp.product_id
+                    ) offers ON offers.product_id = p.product_id
                     {where}
                 )
                 WHERE row_number BETWEEN :first_row AND :last_row
@@ -164,6 +181,27 @@ def get_product_vendor_listings(
                 )
                 for row in cursor
             )
+    finally:
+        if owns_connection:
+            active_connection.close()
+
+
+def list_categories(*, connection: oracledb.Connection | None = None) -> list[dict[str, object]]:
+    """Every category with how many products it holds, for the category strip."""
+
+    owns_connection = connection is None
+    active_connection = connection or get_connection()
+    try:
+        with active_connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT c.category_id, c.category_name, COUNT(p.product_id)
+                FROM categories c LEFT JOIN products p ON p.category_id = c.category_id
+                GROUP BY c.category_id, c.category_name
+                ORDER BY c.category_id
+                """
+            )
+            return [{"category_id": int(r[0]), "category_name": str(r[1]), "product_count": int(r[2])} for r in cursor]
     finally:
         if owns_connection:
             active_connection.close()
