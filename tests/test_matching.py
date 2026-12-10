@@ -6,7 +6,9 @@ import unittest
 
 from app.fulfillment import EligibleOption
 from app.matching import (
+    MAX_ORDER_LINES,
     MatchingCandidate,
+    normalize_order_items,
     MultiItemOrderLine,
     build_candidates_for_line,
     solve_capacity_aware_assignment,
@@ -109,6 +111,12 @@ class MatchingTests(unittest.TestCase):
         self.assertEqual(result.total_shipping_cost, 30.0)
         self.assertEqual(result.total_cost, 230.0)
         self.assertEqual(result.fragmentation_count, 0)
+
+    def test_cart_size_is_capped(self) -> None:
+        items = [{"product_id": 1, "quantity": 1}] * MAX_ORDER_LINES
+        self.assertEqual(len(normalize_order_items(items)), MAX_ORDER_LINES)
+        with self.assertRaisesRegex(ValueError, "At most"):
+            normalize_order_items(items + [{"product_id": 1, "quantity": 1}])
 
 
 if __name__ == "__main__":

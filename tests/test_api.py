@@ -61,6 +61,13 @@ class ApiTests(unittest.TestCase):
         response = self.client.get("/api/products/999")
         self.assertEqual(response.status_code, 404)
 
+    def test_oversized_multi_item_request_returns_422(self) -> None:
+        items = [{"product_id": 1, "quantity": 1}] * 11
+        response = self.client.post(
+            "/api/fulfillment/multi-item", json={"items": items, "customer_location_id": 1}
+        )
+        self.assertEqual(response.status_code, 422)
+
     def test_invalid_fulfillment_quantity_returns_422(self) -> None:
         response = self.client.post(
             "/api/fulfillment/recommend",

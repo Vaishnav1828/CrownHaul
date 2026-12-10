@@ -19,6 +19,11 @@ from .routing import RouteResult, load_route_graph
 from .scoring import ScoreBreakdown, score_fulfillment_options
 
 
+# The exact search grows exponentially with the number of lines, so planning
+# requests are limited to a cart size that always solves quickly.
+MAX_ORDER_LINES = 10
+
+
 class MatchingProductNotFoundError(ValueError):
     """Raised when one requested product does not exist."""
 
@@ -101,6 +106,8 @@ def normalize_order_items(items: Sequence[Mapping[str, int]]) -> list[MultiItemO
 
     if not items:
         raise ValueError("At least one order item is required.")
+    if len(items) > MAX_ORDER_LINES:
+        raise ValueError(f"At most {MAX_ORDER_LINES} order items can be planned at once.")
     normalized: list[MultiItemOrderLine] = []
     for line_id, item in enumerate(items, start=1):
         try:

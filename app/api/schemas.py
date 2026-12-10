@@ -7,6 +7,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from app.matching import MAX_ORDER_LINES
+
 
 class PaymentMethod(str, Enum):
     upi = "UPI"
@@ -116,7 +118,7 @@ class MultiItemEntry(BaseModel):
 
 
 class MultiItemRequest(BaseModel):
-    items: list[MultiItemEntry] = Field(min_length=1)
+    items: list[MultiItemEntry] = Field(min_length=1, max_length=MAX_ORDER_LINES)
     customer_location_id: int = Field(gt=0)
 
 
