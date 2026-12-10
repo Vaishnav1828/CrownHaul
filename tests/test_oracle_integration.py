@@ -163,6 +163,35 @@ class OracleIntegrationTests(unittest.TestCase):
             self.cursor.callproc("crownhaul_ops.restock", [1, 0])
         self.assertEqual(raised.exception.args[0].code, 20003)
 
+    # -- roles and accounts ------------------------------------------------------------
+    def test_vendor_account_must_name_its_vendor(self) -> None:
+        self.assertOracleError(
+            2290,  # check constraint violated
+            "INSERT INTO users (user_id, name, email, password_hash, role) "
+            "VALUES (999001, 'No Vendor', 'novendor@example.com', 'x', 'VENDOR')")
+        self.assertOracleError(
+            2290,
+            "INSERT INTO users (user_id, name, email, password_hash, role, vendor_id) "
+            "VALUES (999002, 'Odd Customer', 'odd@example.com', 'x', 'CUSTOMER', 1)")
+
+    def test_every_account_has_a_real_password_hash(self) -> None:
+        placeholders = self.one("SELECT COUNT(*) FROM users WHERE password_hash NOT LIKE 'pbkdf2_sha256$%'")[0]
+        self.assertEqual(placeholders, 0)
+        roles = dict(self.cursor.execute("SELECT role, COUNT(*) FROM users GROUP BY role").fetchall())
+        self.assertEqual(roles.get("ADMIN"), 1)
+        self.assertGreaterEqual(roles.get("VENDOR", 0), 1)
+
+    def test_seeded_accounts_log_in_with_their_role(self) -> None:
+        from app import auth
+        from scripts.seed_accounts import ADMIN_EMAIL, DEFAULT_DEMO_PASSWORD
+        password = os.getenv("CROWNHAUL_DEMO_PASSWORD", DEFAULT_DEMO_PASSWORD)
+        _, admin = auth.login(ADMIN_EMAIL, password)
+        self.assertEqual(admin.role, "ADMIN")
+        _, vendor = auth.login("vendor5@example.com", password)
+        self.assertEqual((vendor.role, vendor.vendor_id), ("VENDOR", 5))
+        with self.assertRaises(auth.AuthenticationError):
+            auth.login("vendor5@example.com", password + "x")
+
     # -- views ----------------------------------------------------------------------
     def test_vendor_performance_window_functions(self) -> None:
         total_share, top_rank = self.one("SELECT ROUND(SUM(revenue_share_pct)), MIN(revenue_rank) "
@@ -170,6 +199,8 @@ class OracleIntegrationTests(unittest.TestCase):
         self.assertEqual((total_share, top_rank), (100, 1))
 
     def test_monthly_revenue_running_total_matches_orders(self) -> None:
+        # The materialized view refreshes on demand, so bring it up to date first.
+        self.cursor.callproc("crownhaul_ops.refresh_reports")
         running = self.one("SELECT MAX(running_revenue) FROM mv_monthly_revenue")[0]
         revenue = self.one("SELECT ROUND(SUM(total_amount), 2) FROM orders WHERE order_status <> 'CANCELLED'")[0]
         self.assertAlmostEqual(float(running), float(revenue), places=2)

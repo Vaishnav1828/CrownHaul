@@ -1,13 +1,14 @@
 """Read-only customer endpoints."""
 
-from fastapi import APIRouter, Path
+from fastapi import APIRouter, Depends, Path
 
 from app.api.schemas import CustomerContextResponse, OrderHistoryEntryResponse, OrderHistoryResponse
+from app.api.security import require
 from app.context import get_customer_context
 from app.orders import get_user_order_history
 
 
-router = APIRouter(prefix="/api/users", tags=["users"])
+router = APIRouter(prefix="/api/users", tags=["users"], dependencies=[Depends(require("ADMIN"))])
 
 
 @router.get("/{user_id}/orders", response_model=OrderHistoryResponse)

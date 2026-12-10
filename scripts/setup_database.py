@@ -1,7 +1,8 @@
 """Create the whole CrownHaul database in one command.
 
-Runs, in order: the base schema, the CSV data load, and the advanced Oracle
-objects (sequences, triggers, package, views, indexes).
+Runs, in order: the base schema, the CSV data load, the advanced Oracle
+objects (sequences, triggers, package, views, indexes, roles) and the demo
+accounts (scripts/seed_accounts.py).
 
     python -m scripts.setup_database            # into an empty CrownHaul schema
     python -m scripts.setup_database --reset    # DROP every object in the schema first
@@ -18,6 +19,7 @@ import runpy
 from pathlib import Path
 
 from app.db import get_connection
+from scripts import seed_accounts
 from scripts.apply_sql import apply_script
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -64,12 +66,15 @@ def main() -> None:
         print(f"Dropped all objects in {schema}.")
     connection.close()
 
-    print("1/3 base schema ...")
+    print("1/4 base schema ...")
     apply_script(ROOT / "CrownHaul_schema_oracle21c.sql")
-    print("2/3 loading dataset/*.csv ...")
+    print("2/4 loading dataset/*.csv ...")
     runpy.run_path(str(ROOT / "load_data.py"), run_name="__main__")
-    print("3/3 advanced objects (sequences, triggers, package, views, indexes) ...")
+    print("3/4 advanced objects (sequences, triggers, package, views, indexes, roles) ...")
     apply_script(ROOT / "CrownHaul_advanced_oracle21c.sql")
+    print("4/4 demo accounts and password hashes ...")
+    counts = seed_accounts.seed()
+    print(f"    admin + {counts['vendors']} vendor accounts; {counts['rehashed']} passwords hashed")
 
     connection = get_connection()
     cursor = connection.cursor()

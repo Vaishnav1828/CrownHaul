@@ -163,7 +163,6 @@ class MultiItemResponse(BaseModel):
 
 
 class OrderRequest(BaseModel):
-    user_id: int = Field(gt=0)
     product_id: int = Field(gt=0)
     quantity: int = Field(gt=0)
     customer_location_id: int = Field(gt=0)
@@ -194,7 +193,6 @@ class OrderPlacementResponse(BaseModel):
 
 
 class MultiItemOrderRequest(BaseModel):
-    user_id: int = Field(gt=0)
     items: list[MultiItemEntry] = Field(min_length=1, max_length=MAX_ORDER_LINES)
     customer_location_id: int = Field(gt=0)
     payment_method: PaymentMethod

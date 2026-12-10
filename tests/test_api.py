@@ -15,6 +15,7 @@ try:
     from app.scoring import ScoreBreakdown
     from app.orders import InventoryUnavailableError, OrderHistoryEntry
     from app.multi_orders import MultiItemOrderResult, PlacedLine, PlacedShipment
+    from tests.auth_helpers import ADMIN, CUSTOMER
 
     API_AVAILABLE = True
 except ImportError:
@@ -76,8 +77,8 @@ class ApiTests(unittest.TestCase):
             ),
             product_amount=500.0, shipping_cost=65.0, total_amount=565.0,
         )
-        response = self.client.post("/api/orders/multi-item", json={
-            "user_id": 1, "customer_location_id": 9, "payment_method": "UPI",
+        response = self.client.post("/api/orders/multi-item", headers=CUSTOMER, json={
+            "customer_location_id": 9, "payment_method": "UPI",
             "items": [{"product_id": 10, "quantity": 2}, {"product_id": 20, "quantity": 1}],
         })
         self.assertEqual(response.status_code, 201)
@@ -85,12 +86,13 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(body["total_amount"], 565.0)
         self.assertEqual(len(body["shipments"]), 2)
         mock_place.assert_called_once()
+        self.assertEqual(mock_place.call_args.args[0], 7, "order is placed for the logged-in customer")
 
     @patch("app.api.routes.orders.place_multi_item_order")
     def test_multi_item_order_stock_conflict_returns_409(self, mock_place: object) -> None:
         mock_place.side_effect = InventoryUnavailableError("Stock changed after the cart was optimized.")
-        response = self.client.post("/api/orders/multi-item", json={
-            "user_id": 1, "customer_location_id": 9, "payment_method": "CARD",
+        response = self.client.post("/api/orders/multi-item", headers=CUSTOMER, json={
+            "customer_location_id": 9, "payment_method": "CARD",
             "items": [{"product_id": 10, "quantity": 2}],
         })
         self.assertEqual(response.status_code, 409)
@@ -132,13 +134,19 @@ class ApiTests(unittest.TestCase):
 
     def test_invalid_order_payment_method_returns_422_without_service_call(self) -> None:
         response = self.client.post(
-            "/api/orders",
-            json={"user_id": 1, "product_id": 114, "quantity": 1,
-                  "customer_location_id": 1, "payment_method": "CASH"},
+            "/api/orders", headers=CUSTOMER,
+            json={"product_id": 114, "quantity": 1, "customer_location_id": 1, "payment_method": "CASH"},
         )
         self.assertEqual(response.status_code, 422)
 
-    @patch("app.api.routes.users.get_user_order_history")
+    def test_placing_an_order_needs_a_customer_login(self) -> None:
+        body = {"product_id": 114, "quantity": 1, "customer_location_id": 1, "payment_method": "UPI"}
+        self.assertEqual(self.client.post("/api/orders", json=body).status_code, 401)
+        self.assertEqual(self.client.post("/api/orders", json=body, headers=ADMIN).status_code, 403)
+        forged = {"Authorization": CUSTOMER["Authorization"][:-3] + "abc"}
+        self.assertEqual(self.client.post("/api/orders", json=body, headers=forged).status_code, 401)
+
+    @patch("app.api.routes.auth.get_user_order_history")
     def test_user_order_history_is_read_only_summary_endpoint(self, mock_history: object) -> None:
         mock_history.return_value = [
             OrderHistoryEntry(
@@ -149,16 +157,17 @@ class ApiTests(unittest.TestCase):
                 tracking_number="CH-0000005001-0000005001",
             )
         ]
-        response = self.client.get("/api/users/1/orders")
+        response = self.client.get("/api/me/orders", headers=CUSTOMER)
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["user_id"], 1)
+        self.assertEqual(response.json()["user_id"], 7)
         self.assertEqual(response.json()["orders"][0]["order_id"], 5001)
         self.assertEqual(response.json()["orders"][0]["tracking_number"], "CH-0000005001-0000005001")
-        mock_history.assert_called_once_with(1)
+        mock_history.assert_called_once_with(7)
 
     def test_invalid_user_id_for_order_history_returns_422(self) -> None:
-        response = self.client.get("/api/users/0/orders")
+        response = self.client.get("/api/users/0/orders", headers=ADMIN)
         self.assertEqual(response.status_code, 422)
+        self.assertEqual(self.client.get("/api/users/1/orders", headers=CUSTOMER).status_code, 403)
 
 
 if __name__ == "__main__":

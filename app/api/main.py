@@ -15,7 +15,8 @@ from app.fulfillment import CustomerLocationNotFoundError, ProductNotFoundError
 from app.matching import MatchingLocationNotFoundError, MatchingProductNotFoundError
 from app.orders import InventoryUnavailableError, OrderNotFoundError
 from app.admin import AdminNotFoundError, InvalidShipmentTransitionError
-from app.api.routes import admin, fulfillment, locations, orders, products, users
+from app.api.routes import admin, auth as auth_routes, fulfillment, locations, orders, products, users, vendor
+from app.auth import AuthenticationError, PermissionDeniedError
 
 
 app = FastAPI(title="CrownHaul API", version="0.1.0", description="Oracle-backed fulfillment optimization API")
@@ -28,7 +29,7 @@ app.add_middleware(
     allow_origins=[origin.strip() for origin in allowed_origins if origin.strip()],
     allow_credentials=False,
     allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 app.include_router(products.router)
 app.include_router(fulfillment.router)
@@ -36,6 +37,8 @@ app.include_router(orders.router)
 app.include_router(users.router)
 app.include_router(locations.router)
 app.include_router(admin.router)
+app.include_router(auth_routes.router)
+app.include_router(vendor.router)
 
 
 @app.get("/api/health", tags=["health"])
@@ -49,6 +52,16 @@ async def not_found_handler(_request: Request, error: ValueError) -> JSONRespons
 
 async def location_not_found_handler(_request: Request, error: ValueError) -> JSONResponse:
     return JSONResponse(status_code=404, content={"detail": str(error)})
+
+
+@app.exception_handler(AuthenticationError)
+async def authentication_handler(_request: Request, error: AuthenticationError) -> JSONResponse:
+    return JSONResponse(status_code=401, content={"detail": str(error)}, headers={"WWW-Authenticate": "Bearer"})
+
+
+@app.exception_handler(PermissionDeniedError)
+async def permission_handler(_request: Request, error: PermissionDeniedError) -> JSONResponse:
+    return JSONResponse(status_code=403, content={"detail": str(error)})
 
 
 @app.exception_handler(InvalidShipmentTransitionError)

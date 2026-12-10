@@ -484,9 +484,9 @@ def get_user_order_history(
 
 
 def get_order_details(
-    order_id: int, user_id: int, *, connection: oracledb.Connection | None = None
+    order_id: int, user_id: int | None, *, connection: oracledb.Connection | None = None
 ) -> dict[str, object]:
-    """Return existing details only when the order belongs to the supplied customer."""
+    """Return an order's details; with ``user_id``, only if it belongs to that customer."""
 
     owns_connection = connection is None
     active_connection = connection or get_connection()
@@ -495,7 +495,8 @@ def get_order_details(
             cursor.execute(
                 """
                 SELECT o.order_id, o.user_id, o.order_date, o.total_amount, o.order_status
-                FROM orders o WHERE o.order_id = :order_id AND o.user_id = :user_id
+                FROM orders o WHERE o.order_id = :order_id
+                 AND (:user_id IS NULL OR o.user_id = :user_id)
                 """,
                 order_id=order_id,
                 user_id=user_id,

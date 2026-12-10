@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 
 from app import admin
 from app.api.main import app
+from tests.auth_helpers import ADMIN, CUSTOMER
 
 
 def oracle_error(code: int, message: str) -> oracledb.DatabaseError:
@@ -19,7 +20,13 @@ def oracle_error(code: int, message: str) -> oracledb.DatabaseError:
 
 class AdminApiTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.client = TestClient(app)
+        self.client = TestClient(app, headers=ADMIN)
+
+    def test_admin_endpoints_need_an_admin(self) -> None:
+        anonymous = TestClient(app)
+        self.assertEqual(anonymous.get("/api/admin/vendor-performance").status_code, 401)
+        customer = TestClient(app, headers=CUSTOMER)
+        self.assertEqual(customer.get("/api/admin/vendor-performance").status_code, 403)
 
     @patch("app.api.routes.admin.admin.inventory_status")
     def test_inventory_status_filter(self, mock_status: MagicMock) -> None:

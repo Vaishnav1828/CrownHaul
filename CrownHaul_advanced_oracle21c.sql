@@ -5,7 +5,7 @@
 --
 --   1. Sequences for every generated key
 --   2. Composite foreign key: a fulfillment row may only use a warehouse
---      owned by its own vendor
+--      owned by its own vendor; user roles CUSTOMER / VENDOR / ADMIN
 --   3. Supporting tables: inventory_audit, reorder_requests,
 --      order_status_history
 --   4. Package crownhaul_ops (stock status, shipment workflow, restock,
@@ -35,6 +35,19 @@ ALTER TABLE warehouses ADD CONSTRAINT uq_warehouse_vendor UNIQUE (warehouse_id, 
 
 ALTER TABLE fulfillment ADD CONSTRAINT fk_fulfillment_vendor_warehouse
     FOREIGN KEY (warehouse_id, vendor_id) REFERENCES warehouses (warehouse_id, vendor_id);
+
+-- ---------------------------------------------------------------------
+-- 2b. Roles: CUSTOMER, VENDOR (linked to the vendor they work for), ADMIN
+-- ---------------------------------------------------------------------
+ALTER TABLE users DROP CONSTRAINT chk_users_role;
+ALTER TABLE users ADD CONSTRAINT chk_users_role CHECK (role IN ('CUSTOMER', 'VENDOR', 'ADMIN'));
+ALTER TABLE users ADD (vendor_id NUMBER(10),
+                       last_login_at TIMESTAMP,
+                       CONSTRAINT fk_user_vendor FOREIGN KEY (vendor_id) REFERENCES vendors (vendor_id));
+-- A vendor account must name its vendor; nobody else may.
+ALTER TABLE users ADD CONSTRAINT chk_users_vendor_link CHECK (
+    (role = 'VENDOR' AND vendor_id IS NOT NULL) OR (role <> 'VENDOR' AND vendor_id IS NULL));
+CREATE INDEX idx_users_vendor ON users (vendor_id);
 
 -- ---------------------------------------------------------------------
 -- 3. Supporting tables (identity columns)
