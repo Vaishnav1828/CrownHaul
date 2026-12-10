@@ -12,6 +12,8 @@ left out, because an unused index only slows down inserts and updates.
 3. Do this twice: on the 5,000-order sample data, and on the same data cloned 50 times
    (250,000 orders, about 2.3 million rows in total).
 
+The production-scale run was made before the real-geography update. That update re-planned shipments but left orders, items, users and reviews unchanged (about 4% fewer shipments now), so the conclusions are unaffected.
+
 Scripts: `python -m scripts.explain_plans` (sample size) and `python -m scripts.scale_benchmark --factor 50`
 (production scale, test database only). Raw plans: [INDEX_TUNING_PLANS.md](INDEX_TUNING_PLANS.md) and
 [INDEX_TUNING_AT_SCALE.md](INDEX_TUNING_AT_SCALE.md).

@@ -51,8 +51,8 @@ Before (index invisible):
 --------------------------------------------------------------
 | Id  | Operation         | Name        | Rows  | Cost (%CPU)|
 --------------------------------------------------------------
-|   0 | SELECT STATEMENT  |             |   583 |    22   (0)|
-|   1 |  TABLE ACCESS FULL| FULFILLMENT |   583 |    22   (0)|
+|   0 | SELECT STATEMENT  |             |   585 |    22   (0)|
+|   1 |  TABLE ACCESS FULL| FULFILLMENT |   585 |    22   (0)|
 --------------------------------------------------------------
 ```
 
@@ -62,8 +62,8 @@ After (`idx_fulfillment_vendor_status`):
 --------------------------------------------------------------
 | Id  | Operation         | Name        | Rows  | Cost (%CPU)|
 --------------------------------------------------------------
-|   0 | SELECT STATEMENT  |             |   583 |    22   (0)|
-|   1 |  TABLE ACCESS FULL| FULFILLMENT |   583 |    22   (0)|
+|   0 | SELECT STATEMENT  |             |   585 |    22   (0)|
+|   1 |  TABLE ACCESS FULL| FULFILLMENT |   585 |    22   (0)|
 --------------------------------------------------------------
 ```
 
@@ -79,8 +79,8 @@ Before (index invisible):
 ------------------------------------------------------------
 | Id  | Operation         | Name      | Rows  | Cost (%CPU)|
 ------------------------------------------------------------
-|   0 | SELECT STATEMENT  |           |   371 |    30   (0)|
-|   1 |  TABLE ACCESS FULL| SHIPMENTS |   371 |    30   (0)|
+|   0 | SELECT STATEMENT  |           |   355 |    30   (0)|
+|   1 |  TABLE ACCESS FULL| SHIPMENTS |   355 |    30   (0)|
 ------------------------------------------------------------
 ```
 
@@ -90,8 +90,8 @@ After (`idx_shipments_wh_status`):
 ------------------------------------------------------------
 | Id  | Operation         | Name      | Rows  | Cost (%CPU)|
 ------------------------------------------------------------
-|   0 | SELECT STATEMENT  |           |   371 |    30   (0)|
-|   1 |  TABLE ACCESS FULL| SHIPMENTS |   371 |    30   (0)|
+|   0 | SELECT STATEMENT  |           |   355 |    30   (0)|
+|   1 |  TABLE ACCESS FULL| SHIPMENTS |   355 |    30   (0)|
 ------------------------------------------------------------
 ```
 

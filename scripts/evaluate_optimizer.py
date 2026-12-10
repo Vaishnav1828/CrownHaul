@@ -250,11 +250,10 @@ def sensitivity(scales: Sequence[float], dataset: Path = DATASET) -> list[dict[s
 
 
 def sensitivity_report(rows: list[dict[str, float]]) -> str:
-    out = ["", "## When does the whole-cart optimizer pay off?\n",
-           "Shipping in the sample data averages under Rs. 250 per shipment against orders worth over Rs. 2 lakh, "
-           "so it is only about 0.2% of what customers pay. The table repeats the whole evaluation with every "
-           "route's shipping cost multiplied, as for heavier or bulkier wholesale goods. Each cell is how much "
-           "more that policy costs than the whole-cart optimizer, over all 5,000 orders.\n",
+    out = ["", "## How the result depends on shipping cost\n",
+           "The table repeats the whole evaluation with every route's shipping cost multiplied: below 1x is "
+           "cheaper freight (shared truckloads), above 1x is costlier freight (heavier or bulkier goods). Each "
+           "cell is how much more that policy costs than the whole-cart optimizer, over all 5,000 orders.\n",
            "| Shipping cost × | Shipping share of total | Cheapest listing | Nearest warehouse | CrownHaul per-item score | Optimizer's avg shipments / order |",
            "|---:|---:|---:|---:|---:|---:|"]
     for r in rows:
@@ -274,15 +273,15 @@ def report(summary: dict[str, dict[str, float]]) -> str:
            "policy with the application's own Dijkstra routing, scoring and matching code. An order costs its "
            "item prices plus one shipping charge per warehouse used, and arrives when its slowest shipment does.\n",
            "## Totals\n",
-           "| Policy | Item cost | Shipping | Total cost | vs. optimizer | Shipments | Avg shipments / order | Avg seller rating |",
-           "|---|---:|---:|---:|---:|---:|---:|---:|"]
+           "| Policy | Item cost | Shipping | Total cost | vs. optimizer | Shipments | Avg shipments / order | Avg delivery (days) | Avg seller rating |",
+           "|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
     for policy in POLICIES:
         s = summary[policy]
         pct = (s['total'] / best['total'] - 1) * 100
         pct_text = "<0.01%" if 0 < pct < 0.005 else f"+{pct:.2f}%"
         gap = "—" if policy == "crownhaul_cart" else f"+{money(s['total'] - best['total'])} ({pct_text})"
         out.append(f"| {LABELS[policy]} | {money(s['product'])} | {money(s['shipping'])} | {money(s['total'])} | {gap} "
-                   f"| {s['shipments']:,} | {s['avg_shipments']:.2f} | {s['avg_rating']:.2f} |")
+                   f"| {s['shipments']:,} | {s['avg_shipments']:.2f} | {s['avg_days']:.2f} | {s['avg_rating']:.2f} |")
     out += ["", "## Order by order\n",
             "| Compared with | Orders where the optimizer is cheaper | Orders where it costs more | Median saving per order | Largest saving |",
             "|---|---:|---:|---:|---:|"]
@@ -293,32 +292,47 @@ def report(summary: dict[str, dict[str, float]]) -> str:
     cheapest, score = summary["cheapest_listing"], summary["per_item_score"]
     never_dearer = all(summary[p]["optimizer_dearer"] == 0 for p in POLICIES[:-1])
     share = best["shipping"] / best["total"] * 100
+    per_shipment = best["shipping"] / best["shipments"]
+    gap_cheapest = (cheapest["total"] / best["total"] - 1) * 100
+    if gap_cheapest < 0.1:
+        cheapest_finding = (f"* **It barely beats buying every item at its cheapest listing** "
+                            f"({money(cheapest['total'] - best['total'])} over all orders). Shipping is only "
+                            f"{share:.1f}% of what customers pay, so combining items into fewer shipments saves little.")
+    else:
+        cheapest_finding = (f"* **It saves {money(cheapest['total'] - best['total'])} ({gap_cheapest:.2f}%) against buying "
+                            f"every item at its cheapest listing,** cheaper on {cheapest['optimizer_cheaper']:,} orders "
+                            f"and by up to {cheapest['max_saving_pct']:.0f}% on a single order. It pays slightly more for "
+                            f"items ({money(best['product'] - cheapest['product'])}) to save far more on shipping "
+                            f"({money(cheapest['shipping'] - best['shipping'])}) by sending "
+                            f"{cheapest['shipments'] - best['shipments']:,} fewer shipments. Shipping averages "
+                            f"{money(per_shipment)} per shipment, {share:.1f}% of what customers pay.")
     out += ["", "## Findings\n",
-            f"* **The optimizer is never beaten.** "
+            "* **The optimizer is never beaten.** "
             + ("On every one of the orders it costs no more than any other policy, "
                if never_dearer else "It costs more than another policy on some orders, ")
             + "as expected from an exact minimum-cost search.",
-            f"* **With the sample data's shipping costs it barely beats the cheapest listing** "
-            f"({money(cheapest['total'] - best['total'])} over all orders). Shipping is only {share:.1f}% of what "
-            f"customers pay, so combining items into fewer shipments saves little; picking the cheapest seller "
-            f"for each item is already close to optimal.",
+            cheapest_finding,
             f"* **The product page's per-item recommendation costs {(score['total'] / best['total'] - 1) * 100:.2f}% "
-            f"more** ({money(score['total'] - best['total'])}). That is by design: its weighted score also rewards "
-            f"seller rating and stock, and its picks have an average seller rating of {score['avg_rating']:.2f} "
-            f"against {best['avg_rating']:.2f} for the optimizer.",
-            f"* **The optimizer matters more as shipping matters more.** See the next section: once shipping is a "
-            f"meaningful share of the order, every simpler policy falls behind, and the optimizer also uses fewer "
-            f"shipments per order.",
+            f"more** ({money(score['total'] - best['total'])}). That is by design: it scores each item on its own, "
+            f"weighing seller rating and stock as well as price and shipping, so it cannot see that two items could "
+            f"share one shipment (average seller rating of its picks: {score['avg_rating']:.2f}, optimizer: "
+            f"{best['avg_rating']:.2f}).",
+            "* **The cheaper the goods relative to freight, the more the optimizer matters;** the last section "
+            "shows the gap at other freight rates.",
             "",
             "## Limitations\n",
-            "* The data is synthetic; prices and routes are not real market data.",
+            "* The data is synthetic; prices are not real market data.",
+            "* Geography is modelled, not routed: real city coordinates, road distance = straight-line distance "
+            "x 1.25, a road network joining each city to its 3 nearest, Rs. 25 per km and 275 km per day "
+            "(`scripts/build_geography.py`). Long routes come out up to about 20% longer than real highways, and "
+            "every shipment is priced as a dedicated small truck, which overstates freight for small orders.",
             "* The sample orders' stored fulfillment was produced by this optimizer when the dataset was repaired "
             "(`scripts/repair_dataset.py`). The comparison does not use it: every policy re-plans each order's items "
             "from scratch, so no policy is favoured.",
             "* Stock is not depleted between historical orders, so every policy sees the same options. With "
-            "depletion, early orders could take stock that later orders need under any policy.",
-            f"* Every delivery route in the data takes under 24 hours, so all policies estimate {best['avg_days']:.0f}-day "
-            "delivery and delivery time cannot separate them."]
+            "depletion, early orders could take stock that later orders need under any policy."]
+    if best["avg_days"] <= 1.0:
+        out.append("* Every delivery route takes under 24 hours, so delivery time cannot separate the policies.")
     return "\n".join(out) + "\n"
 
 
@@ -350,6 +364,11 @@ def draw_chart(rows: list[dict[str, float]], path: str) -> None:
             y = placed[-1] + 0.07 * span
         placed.append(y)
         ax.text(shares[-1] + 0.6, y, LABELS[policy], color=style[policy][0], va="center", fontsize=8.5)
+    for r in rows:
+        if r["scale"] == 1:
+            ax.axvline(r["shipping_share"], color="#9aa5b1", linestyle="--", linewidth=1)
+            ax.text(r["shipping_share"] + 0.5, ax.get_ylim()[1] * 0.97, "CrownHaul data\n(Rs. 25/km)",
+                    color="#6b7785", fontsize=8, va="top")
     ax.set_xlabel("Shipping as a share of total order cost (%)")
     ax.set_ylabel("Extra cost vs. the optimizer (%)")
     ax.set_title("Extra cost of simpler fulfillment policies, 5,000 orders", fontsize=11)
@@ -364,7 +383,7 @@ def draw_chart(rows: list[dict[str, float]], path: str) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--chart", help="also write the sensitivity chart (PNG) to this path")
-    parser.add_argument("--sensitivity", default="1,10,50,100,200",
+    parser.add_argument("--sensitivity", default="0.1,0.25,0.5,1,2",
                         help="comma-separated shipping-cost multipliers ('' to skip)")
     args = parser.parse_args()
     summary = summarize(evaluate())

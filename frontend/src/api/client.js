@@ -21,6 +21,7 @@ async function request(path, options = {}) {
 
 export const api = {
   health: () => request('/api/health'),
+  locations: () => request('/api/locations'),
   products: ({ search = '', category = '', page = 1, pageSize = 12 } = {}) => {
     const params = new URLSearchParams({ page: String(page), page_size: String(pageSize) })
     if (search) params.set('search', search)
