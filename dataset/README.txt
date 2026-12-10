@@ -53,3 +53,13 @@ rules:
 60 products that no warehouse-owning vendor sold received one listing and one
 inventory row at an existing warehouse. tests/test_dataset.py checks all of
 these rules.
+
+Real geography (scripts/build_geography.py):
+locations.csv now holds real city-centre coordinates, and delivery_routes.csv
+is a road network joining each city to its 3 nearest cities (36 routes,
+connected). Road distance = straight-line distance x 1.25; travel time at
+275 km per day (an Indian truck covers 250-300 km a day, KPMG 2026); shipping
+at Rs. 25 per km (small/medium truck rates of Rs. 20-30 per km, TruckGuru
+2026). These are modelling assumptions, not live routing or freight quotes;
+long routes come out up to about 20% longer than real highways. After
+changing the geography, run scripts/repair_dataset.py to re-plan the orders.
