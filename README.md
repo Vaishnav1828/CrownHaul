@@ -10,6 +10,7 @@ Built as a DBMS course project at VIT Vellore.
 
 - **Normalized Oracle schema**: 15 core tables (users, vendors, products, warehouses, inventory, orders, payments, shipments, delivery routes, reviews and more) with 26 foreign keys, including a composite one, and 31 named CHECK constraints. See [docs/DATABASE_DESIGN.md](docs/DATABASE_DESIGN.md) for the ER diagram and normalization analysis.
 - **Oracle features in use**: sequences, identity and virtual columns, 4 triggers (stock audit, automatic reorder requests, order status history, shipment date validation), a PL/SQL package that runs the shipment workflow, views with window functions (`RANK`, `RATIO_TO_REPORT`), a materialized view with a running total and growth (`SUM() OVER`, `LAG`), and a function-based unique index.
+- **Measured optimizer evaluation**: all 5,000 orders replayed under four fulfillment policies. The whole-cart optimizer never costs more than any of them, and its advantage grows with shipping's share of the order: up to Rs. 3.4 crore (2%) on this volume. See [docs/OPTIMIZER_EVALUATION.md](docs/OPTIMIZER_EVALUATION.md).
 - **Measured index tuning**: every index is justified with `EXPLAIN PLAN` and timings at 5,000 and at 250,000 orders, and every foreign key is indexed. See [docs/INDEX_TUNING.md](docs/INDEX_TUNING.md).
 - **Greedy fulfillment ranking**: every eligible vendor-warehouse option is normalized and scored (weights: price 40%, shipping 25%, rating 20%, stock 15%), with a per-option score breakdown so the choice is explainable.
 - **Dijkstra routing**: the `delivery_routes` table is loaded as a graph and the cheapest shipping route from warehouse to customer is computed with a priority queue.
@@ -35,7 +36,7 @@ CrownHaul/
 ├── CrownHaul_schema_oracle21c.sql   # core tables, constraints, indexes
 ├── CrownHaul_advanced_oracle21c.sql # sequences, triggers, PL/SQL package, views, tuned indexes
 ├── load_data.py                     # loads dataset/*.csv into Oracle
-├── docs/                            # database design, index tuning evidence
+├── docs/                            # database design, index tuning, optimizer evaluation
 ├── dataset/                         # synthetic dataset (15 CSV files)
 ├── app/
 │   ├── db.py                        # Oracle connection from environment variables
@@ -162,6 +163,15 @@ python -m scripts.order_demo --user-id 1 --product-id 114 --quantity 1 \
 python -m scripts.concurrency_demo --stock 10 --buyers 40               # single-item orders
 python -m scripts.concurrency_demo --stock 10 --buyers 40 --mode cart   # 2-product split carts
 ```
+
+### Optimizer evaluation
+
+```bash
+python -m scripts.evaluate_optimizer                                       # report to stdout (no database needed)
+python -m scripts.evaluate_optimizer --chart docs/optimizer_evaluation.png > docs/OPTIMIZER_EVALUATION.md
+```
+
+The chart needs `pip install matplotlib`.
 
 ### Index tuning evidence
 
