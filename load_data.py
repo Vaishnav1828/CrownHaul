@@ -1,19 +1,19 @@
 import csv
 import os
 from datetime import datetime
-import oracledb
+from pathlib import Path
 
-CSV_DIR = r"E:\sem3\dbs\CrownHaul\dataset"
+from app.db import get_connection
 
-DB_USER = "CROWNHAUL"
-DB_PASSWORD = "REMOVED"
-DB_DSN = "localhost:1521/xepdb1"
-
-connection = oracledb.connect(
-    user=DB_USER,
-    password=DB_PASSWORD,
-    dsn=DB_DSN
+# CSV files live in dataset/ next to this script; override with CROWNHAUL_CSV_DIR.
+CSV_DIR = os.getenv(
+    "CROWNHAUL_CSV_DIR",
+    str(Path(__file__).resolve().parent / "dataset"),
 )
+
+# Credentials come from CROWNHAUL_DB_USER / CROWNHAUL_DB_PASSWORD / CROWNHAUL_DB_DSN
+# (environment or a local .env file), the same as the API and demos.
+connection = get_connection()
 
 cursor = connection.cursor()
 
