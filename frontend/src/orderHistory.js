@@ -9,3 +9,8 @@ export function validateHistoryUserId(value) {
 export function hasOrderHistory(orders) {
   return Array.isArray(orders) && orders.length > 0
 }
+
+export function orderDetailsPath(orderId, userId) {
+  const validUserId = validateHistoryUserId(userId)
+  return `/api/orders/${Number(orderId)}?user_id=${validUserId}`
+}

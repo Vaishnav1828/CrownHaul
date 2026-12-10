@@ -1,3 +1,5 @@
+import { orderDetailsPath } from '../orderHistory'
+
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
 
 async function request(path, options = {}) {
@@ -36,6 +38,6 @@ export const api = {
   placeOrder: (payload) => request('/api/orders', {
     method: 'POST', body: JSON.stringify(payload),
   }),
-  order: (orderId) => request(`/api/orders/${orderId}`),
+  order: (orderId, userId) => request(orderDetailsPath(orderId, userId)),
   userOrders: (userId) => request(`/api/users/${userId}/orders`),
 }
