@@ -8,7 +8,7 @@ const item = (id, quantity, name = `Product ${id}`) => ({ product: { product_id:
 test('builds the whole-cart order request', () => {
   const request = buildMultiOrderRequest([item(10, 2), item(20, '1')], { userId: '4', customerLocationId: '15', paymentMethod: 'UPI' })
   assert.deepEqual(request, {
-    user_id: 4, customer_location_id: 15, payment_method: 'UPI',
+    customer_location_id: 15, payment_method: 'UPI',
     items: [{ product_id: 10, quantity: 2 }, { product_id: 20, quantity: 1 }],
   })
 })

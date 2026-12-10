@@ -18,9 +18,9 @@ export function validateCartForPlanning(cart) {
   return buildCartLines(cart)
 }
 
-export function buildMultiOrderRequest(cart, { userId, customerLocationId, paymentMethod }) {
+// The customer comes from the login token on the server, never from the request.
+export function buildMultiOrderRequest(cart, { customerLocationId, paymentMethod }) {
   return {
-    user_id: Number(userId),
     customer_location_id: Number(customerLocationId),
     payment_method: paymentMethod,
     items: validateCartForPlanning(cart),

@@ -22,9 +22,9 @@ export function buildCartItem({ product, quantity, customerLocationId, selectedO
   }
 }
 
-export function buildOrderRequest(item, { userId, customerLocationId, paymentMethod }) {
+// The customer comes from the login token on the server, never from the request.
+export function buildOrderRequest(item, { customerLocationId, paymentMethod }) {
   return {
-    user_id: Number(userId),
     product_id: item.product.product_id,
     quantity: Number(item.quantity),
     customer_location_id: Number(customerLocationId),

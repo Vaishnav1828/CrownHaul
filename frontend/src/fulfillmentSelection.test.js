@@ -25,7 +25,7 @@ test('the selected alternative remains attached through cart and checkout payloa
   assert.equal(item.selectedOption, alternative)
   assert.equal(item.isRecommendedSelection, false)
   assert.deepEqual(buildOrderRequest(item, { userId: 1, customerLocationId: 1, paymentMethod: 'CARD' }), {
-    user_id: 1, product_id: 114, quantity: 2, customer_location_id: 1,
+    product_id: 114, quantity: 2, customer_location_id: 1,
     payment_method: 'CARD', selected_vendor_id: 19, selected_warehouse_id: 21,
   })
 })

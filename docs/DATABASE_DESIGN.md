@@ -21,6 +21,7 @@ erDiagram
     LOCATIONS ||--o{ DELIVERY_ROUTES : "starts"
     LOCATIONS ||--o{ DELIVERY_ROUTES : "ends"
     USERS ||--o{ ORDERS : places
+    VENDORS ||--o{ USERS : "employs (vendor accounts)"
     ORDERS ||--|{ ORDER_ITEMS : contains
     PRODUCTS ||--o{ ORDER_ITEMS : "ordered as"
     ORDERS ||--|| PAYMENTS : "paid by"
@@ -84,7 +85,7 @@ non-trivial FD is a candidate key.
 | Table | Candidate keys | Notes | Normal form |
 |---|---|---|---|
 | categories | `category_id`, `category_name` | | BCNF |
-| users | `user_id`, `email` | both keys determine every column | BCNF |
+| users | `user_id`, `email` | both keys determine every column; `vendor_id` links a vendor account to its vendor | BCNF |
 | vendors | `vendor_id`, `email` | | BCNF |
 | products | `product_id` | `category_id` is a plain FK | BCNF |
 | locations | `location_id` | | BCNF |
@@ -124,6 +125,7 @@ Four columns store a value that could be derived, or that looks derivable. Each 
 |---|---|
 | Keys, uniqueness, valid statuses, non-negative money and stock, ratings 0–5 | primary/unique keys and 31 named CHECK constraints |
 | A fulfillment row only uses a warehouse its own vendor owns | composite foreign key `fk_fulfillment_vendor_warehouse` |
+| Roles are CUSTOMER, VENDOR or ADMIN; a VENDOR account must name its vendor and no other account may | `chk_users_role`, `chk_users_vendor_link`, `fk_user_vendor` |
 | A shipment is never due before its order was placed | trigger `trg_shipment_date_check` (ORA-20004) |
 | At most one open reorder request per stock row | function-based unique index `uq_reorder_one_open` |
 | Every stock change is recorded with who and when | trigger `trg_inventory_audit` |
@@ -149,6 +151,15 @@ Four columns store a value that could be derived, or that looks derivable. Each 
 | `mv_monthly_revenue` | materialized view (complete refresh on demand) | Monthly revenue with a running total (`SUM() OVER`) and month-on-month growth (`LAG()`) |
 
 The API exposes these under `/api/admin/...` (see the README).
+
+## Accounts and access
+
+* `users.role` is CUSTOMER, VENDOR or ADMIN; `users.vendor_id` links a vendor account to the vendor it works for,
+  and a CHECK constraint makes that link mandatory for vendors and forbidden for everyone else.
+* Passwords are stored as PBKDF2-HMAC-SHA256 hashes (`pbkdf2_sha256$iterations$salt$hash`), never in plain text.
+* The API identifies the caller from a signed, expiring token. Customer endpoints act only for that customer,
+  vendor endpoints check `warehouses.vendor_id` before any change, and admin endpoints require the ADMIN role.
+  Another customer's order answers "not found", so its existence is not revealed.
 
 ## Transactions and concurrency
 

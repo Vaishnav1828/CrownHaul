@@ -19,7 +19,8 @@ Built as a DBMS course project at VIT Vellore.
 - **Smart split orders**: a whole cart is optimized across vendor warehouses and committed as one order in one transaction, with one shipment per warehouse. Inventory rows are locked in a fixed global order, so concurrent carts cannot deadlock or oversell stock (see the concurrency demo below).
 - **Transactional ordering**: order, order items, payment, fulfillment and shipment rows are written together; inventory rows are locked, and any failure rolls everything back.
 - **REST API**: FastAPI backend with typed request/response schemas and clear error codes (404 not found, 409 out of stock, 503 database unavailable).
-- **React frontend**: browse products, compare vendors, get a smart fulfillment recommendation, manage a cart, check out and view order history.
+- **Login with three roles**: customers shop, check out and see only their own orders; vendors get a dashboard of their sales, a dispatch queue to move shipments and their stock with restocking, limited to their own warehouses; admins get marketplace analytics. Passwords are hashed with PBKDF2, logins use signed expiring tokens, and the database itself enforces that a vendor account belongs to a vendor.
+- **React frontend**: browse products, compare vendors, get a smart fulfillment recommendation, optimize and check out a whole cart, view order history, plus the vendor dashboard and admin analytics (monthly revenue chart, vendor leaderboard, stock alerts).
 
 ## Tech stack
 
@@ -76,9 +77,10 @@ Copy `.env.example` to `.env` and fill in your Oracle user, password and DSN:
 CROWNHAUL_DB_USER=your_oracle_user
 CROWNHAUL_DB_PASSWORD=your_oracle_password
 CROWNHAUL_DB_DSN=localhost:1521/xepdb1
+CROWNHAUL_AUTH_SECRET=<a long random value>   # signs login tokens
 ```
 
-`.env` is ignored by git. Never commit real credentials.
+Generate the secret with `python -c "import secrets; print(secrets.token_hex(32))"`. Without it, the API uses a random secret and every login ends when the API restarts. `.env` is ignored by git. Never commit real credentials.
 
 ### 3. Create the schema and load the data
 
@@ -96,6 +98,16 @@ python -m scripts.setup_database    # schema + data + sequences/triggers/package
 ```
 
 `python -m scripts.setup_database --reset` drops everything in the schema and rebuilds it; it asks you to type the schema name first. To run the steps by hand instead (for example in SQL Developer): run `CrownHaul_schema_oracle21c.sql`, then `python load_data.py`, then `CrownHaul_advanced_oracle21c.sql`.
+
+The setup also creates demo logins (password `CrownHaul@2026`, or set `CROWNHAUL_DEMO_PASSWORD` before running it):
+
+| Role | Email |
+| --- | --- |
+| Customer | `customer1@example.com` … `customer500@example.com` |
+| Vendor | `vendor1@example.com` … `vendor30@example.com` (vendors 2, 5, 6, 9, 13, 16, 19 and 20 own warehouses, so their dashboards have shipments and stock; e.g. `vendor5@example.com`) |
+| Admin | `admin@crownhaul.example` |
+
+These are demo credentials for a local prototype only.
 
 ### 4. Start the API
 
@@ -118,8 +130,13 @@ Open <http://localhost:5173>.
 
 ## API endpoints
 
+Endpoints marked 🔒 need an `Authorization: Bearer <token>` header from `/api/auth/login`, with the role shown. Customer endpoints always act for the logged-in customer: the request never names a user.
+
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
+| POST | `/api/auth/login` | Log in with email and password; returns a token and the user |
+| GET | `/api/me` | 🔒 any: the logged-in user |
+| GET | `/api/me/orders` | 🔒 customer: your order history |
 | GET | `/api/health` | Health check |
 | GET | `/api/products` | Paged product catalog |
 | GET | `/api/products/{id}` | Product details |
@@ -127,19 +144,22 @@ Open <http://localhost:5173>.
 | GET | `/api/locations` | Delivery locations |
 | POST | `/api/fulfillment/recommend` | Best fulfillment option for one product |
 | POST | `/api/fulfillment/multi-item` | Best assignment for a multi-item cart |
-| POST | `/api/orders` | Place a single-item order (transactional) |
-| POST | `/api/orders/multi-item` | Optimize a whole cart and place it as one split order (transactional) |
-| GET | `/api/admin/inventory-status?status=LOW` | Stock position from `v_inventory_status` |
-| GET | `/api/admin/reorder-requests` | Reorder requests opened by `trg_inventory_reorder` |
-| POST | `/api/admin/inventory/{id}/restock` | Add stock via `crownhaul_ops.restock` |
-| POST | `/api/admin/shipments/{id}/status` | Advance a shipment via `crownhaul_ops.update_shipment_status` |
-| GET | `/api/admin/orders/{id}/status-history` | Order status history from `trg_order_status_history` |
-| GET | `/api/admin/vendor-performance` | Vendor leaderboard from `v_vendor_performance` |
-| GET | `/api/admin/monthly-revenue` | Monthly revenue from `mv_monthly_revenue` |
-| POST | `/api/admin/reports/refresh` | Refresh the materialized view |
-| GET | `/api/orders/{id}?user_id=` | Order details |
-| GET | `/api/users/{id}` | Customer context |
-| GET | `/api/users/{id}/orders` | Order history |
+| POST | `/api/orders` | 🔒 customer: place a single-item order (transactional) |
+| POST | `/api/orders/multi-item` | 🔒 customer: optimize a whole cart and place it as one split order (transactional) |
+| GET | `/api/orders/{id}` | 🔒 customer (own orders) or admin: order details |
+| GET | `/api/vendor/dashboard` | 🔒 vendor: sales, dispatch queue, stock and reorders for your warehouses |
+| POST | `/api/vendor/shipments/{id}/status` | 🔒 vendor: move a shipment from your warehouse (IN_TRANSIT / DELIVERED) |
+| POST | `/api/vendor/inventory/{id}/restock` | 🔒 vendor: restock your own inventory |
+| GET | `/api/admin/inventory-status?status=LOW` | 🔒 admin: Stock position from `v_inventory_status` |
+| GET | `/api/admin/reorder-requests` | 🔒 admin: Reorder requests opened by `trg_inventory_reorder` |
+| POST | `/api/admin/inventory/{id}/restock` | 🔒 admin: Add stock via `crownhaul_ops.restock` |
+| POST | `/api/admin/shipments/{id}/status` | 🔒 admin: Advance a shipment via `crownhaul_ops.update_shipment_status` |
+| GET | `/api/admin/orders/{id}/status-history` | 🔒 admin: Order status history from `trg_order_status_history` |
+| GET | `/api/admin/vendor-performance` | 🔒 admin: Vendor leaderboard from `v_vendor_performance` |
+| GET | `/api/admin/monthly-revenue` | 🔒 admin: Monthly revenue from `mv_monthly_revenue` |
+| POST | `/api/admin/reports/refresh` | 🔒 admin: Refresh the materialized view |
+| GET | `/api/users/{id}` | 🔒 admin: a customer's details |
+| GET | `/api/users/{id}/orders` | 🔒 admin: a customer's order history |
 
 See `/docs` for the full request and response schemas.
 
