@@ -33,3 +33,23 @@ Suggested database load order:
 categories, users, vendors, products, locations, vendor_products,
 warehouses, inventory, orders, order_items, payments, delivery_routes,
 fulfillment, shipments, reviews.
+
+Consistency repair (scripts/repair_dataset.py):
+The first generated version had sample orders the application could never
+fulfil (most items were sold by vendors that own no warehouse; many shipped or
+delivered orders had no shipment; shipments were dated before their orders).
+The repair script rebuilds the order-side tables with the application's own
+rules:
+- every order item is fulfilled by a vendor that sells the product, from a
+  warehouse that vendor owns and that stocks the product;
+- each order is planned with the app's capacity-aware multi-item matcher, with
+  Dijkstra shipping costs over delivery_routes; shipping is charged once per
+  warehouse, and each order has one shipment per warehouse it ships from;
+- every customer has one home delivery zone (a CUSTOMER_ZONE location);
+- orders.total_amount = item subtotals + shipping, and payments.amount equals
+  the order total;
+- shipment and fulfillment statuses follow the order status, and delivery
+  dates come after the order date.
+60 products that no warehouse-owning vendor sold received one listing and one
+inventory row at an existing warehouse. tests/test_dataset.py checks all of
+these rules.

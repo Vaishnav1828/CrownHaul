@@ -41,7 +41,7 @@ CrownHaul/
 │   ├── orders.py                    # transactional order placement and history
 │   ├── catalog.py, context.py       # product catalog and customer context
 │   └── api/                         # FastAPI app, routes and schemas
-├── scripts/                         # command-line demos for each algorithm
+├── scripts/                         # command-line demos + dataset repair script
 ├── tests/                           # backend unit tests
 └── frontend/                        # React + Vite client
 ```
@@ -134,10 +134,12 @@ python -m scripts.order_demo --user-id 1 --product-id 114 --quantity 1 \
 ## Running the tests
 
 ```bash
-python -m unittest discover -s tests -v   # backend: database calls are mocked
+python -m unittest discover -s tests -v   # backend (database calls mocked) + dataset checks
 cd frontend && npm test                   # frontend helpers
 ```
 
 ## Dataset
 
-`dataset/` holds a synthetic dataset generated for this project; it is not real marketplace data. Several vendors sell the same product, vendors hold stock in multiple warehouses, and `delivery_routes` forms a connected graph suitable for Dijkstra. See `dataset/README.txt` for details and the load order.
+`dataset/` holds a synthetic dataset generated for this project; it is not real marketplace data. Several vendors sell the same product, vendors hold stock in their own warehouses, and `delivery_routes` forms a connected graph suitable for Dijkstra. `CrownHaul_Dataset.zip` is a copy of the same files.
+
+The 5,000 sample orders follow the same rules as orders placed through the app: every item ships from a warehouse owned by the vendor that sold it, each order has one shipment per warehouse used, and order totals equal item subtotals plus shipping. `scripts/repair_dataset.py` rebuilds the order-side tables with the app's own matcher and Dijkstra routing, and `tests/test_dataset.py` checks these rules (keys, foreign keys, stock, totals, shipment dates and statuses). See `dataset/README.txt` for details and the load order.
