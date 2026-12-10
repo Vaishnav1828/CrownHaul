@@ -12,6 +12,7 @@ Built as a DBMS course project at VIT Vellore.
 - **Greedy fulfillment ranking**: every eligible vendor-warehouse option is normalized and scored (weights: price 40%, shipping 25%, rating 20%, stock 15%), with a per-option score breakdown so the choice is explainable.
 - **Dijkstra routing**: the `delivery_routes` table is loaded as a graph and the cheapest shipping route from warehouse to customer is computed with a priority queue.
 - **Multi-item matching**: a capacity-aware bipartite assignment of cart lines to warehouses that never exceeds stock and charges a route cost only once per warehouse used.
+- **Smart split orders**: a whole cart is optimized across vendor warehouses and committed as one order in one transaction, with one shipment per warehouse. Inventory rows are locked in a fixed global order, so concurrent carts cannot deadlock or oversell stock (see the concurrency demo below).
 - **Transactional ordering**: order, order items, payment, fulfillment and shipment rows are written together; inventory rows are locked, and any failure rolls everything back.
 - **REST API**: FastAPI backend with typed request/response schemas and clear error codes (404 not found, 409 out of stock, 503 database unavailable).
 - **React frontend**: browse products, compare vendors, get a smart fulfillment recommendation, manage a cart, check out and view order history.
@@ -111,7 +112,8 @@ Open <http://localhost:5173>.
 | GET | `/api/locations` | Delivery locations |
 | POST | `/api/fulfillment/recommend` | Best fulfillment option for one product |
 | POST | `/api/fulfillment/multi-item` | Best assignment for a multi-item cart |
-| POST | `/api/orders` | Place an order (transactional) |
+| POST | `/api/orders` | Place a single-item order (transactional) |
+| POST | `/api/orders/multi-item` | Optimize a whole cart and place it as one split order (transactional) |
 | GET | `/api/orders/{id}?user_id=` | Order details |
 | GET | `/api/users/{id}` | Customer context |
 | GET | `/api/users/{id}/orders` | Order history |
@@ -129,6 +131,15 @@ python -m scripts.fulfillment_demo --product-id 114 --customer-location-id 1 --q
 python -m scripts.matching_demo --items 114:2 120:1 --customer-location-id 1
 python -m scripts.order_demo --user-id 1 --product-id 114 --quantity 1 \
     --customer-location-id 1 --payment-method UPI
+```
+
+### Concurrency demo
+
+`scripts/concurrency_demo.py` leaves a few units of one product in a single warehouse and starts many buyers at the same instant, each on its own Oracle connection. It then checks that exactly as many orders committed as there were units, stock never went negative, and every order is complete. It cleans up after itself unless you pass `--keep`.
+
+```bash
+python -m scripts.concurrency_demo --stock 10 --buyers 40               # single-item orders
+python -m scripts.concurrency_demo --stock 10 --buyers 40 --mode cart   # 2-product split carts
 ```
 
 ## Running the tests

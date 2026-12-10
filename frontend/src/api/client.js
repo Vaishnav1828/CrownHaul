@@ -38,6 +38,9 @@ export const api = {
   placeOrder: (payload) => request('/api/orders', {
     method: 'POST', body: JSON.stringify(payload),
   }),
+  placeMultiOrder: (payload) => request('/api/orders/multi-item', {
+    method: 'POST', body: JSON.stringify(payload),
+  }),
   order: (orderId, userId) => request(orderDetailsPath(orderId, userId)),
   userOrders: (userId) => request(`/api/users/${userId}/orders`),
 }

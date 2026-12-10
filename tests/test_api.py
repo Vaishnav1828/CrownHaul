@@ -13,7 +13,8 @@ try:
     from app.fulfillment import EligibleOption, FulfillmentOption, FulfillmentRecommendation
     from app.routing import RouteResult
     from app.scoring import ScoreBreakdown
-    from app.orders import OrderHistoryEntry
+    from app.orders import InventoryUnavailableError, OrderHistoryEntry
+    from app.multi_orders import MultiItemOrderResult, PlacedLine, PlacedShipment
 
     API_AVAILABLE = True
 except ImportError:
@@ -60,6 +61,39 @@ class ApiTests(unittest.TestCase):
         mock_product.side_effect = CatalogProductNotFoundError("Product ID 999 does not exist.")
         response = self.client.get("/api/products/999")
         self.assertEqual(response.status_code, 404)
+
+    @patch("app.api.routes.orders.place_multi_item_order")
+    def test_multi_item_order_is_created(self, mock_place: object) -> None:
+        mock_place.return_value = MultiItemOrderResult(
+            status="COMMITTED", message="Order placed: 2 item(s) from 2 warehouse(s).", order_id=5001,
+            lines=(
+                PlacedLine(1, 10, "Drill", 2, 100.0, 200.0, "Vendor E", 7, "Warehouse 7"),
+                PlacedLine(2, 20, "Saw", 1, 300.0, 300.0, "Vendor B", 3, "Warehouse 3"),
+            ),
+            shipments=(
+                PlacedShipment(1, 3, "Warehouse 3", 25.0, 1, "CH-1", "CREATED"),
+                PlacedShipment(2, 7, "Warehouse 7", 40.0, 2, "CH-2", "CREATED"),
+            ),
+            product_amount=500.0, shipping_cost=65.0, total_amount=565.0,
+        )
+        response = self.client.post("/api/orders/multi-item", json={
+            "user_id": 1, "customer_location_id": 9, "payment_method": "UPI",
+            "items": [{"product_id": 10, "quantity": 2}, {"product_id": 20, "quantity": 1}],
+        })
+        self.assertEqual(response.status_code, 201)
+        body = response.json()
+        self.assertEqual(body["total_amount"], 565.0)
+        self.assertEqual(len(body["shipments"]), 2)
+        mock_place.assert_called_once()
+
+    @patch("app.api.routes.orders.place_multi_item_order")
+    def test_multi_item_order_stock_conflict_returns_409(self, mock_place: object) -> None:
+        mock_place.side_effect = InventoryUnavailableError("Stock changed after the cart was optimized.")
+        response = self.client.post("/api/orders/multi-item", json={
+            "user_id": 1, "customer_location_id": 9, "payment_method": "CARD",
+            "items": [{"product_id": 10, "quantity": 2}],
+        })
+        self.assertEqual(response.status_code, 409)
 
     def test_oversized_multi_item_request_returns_422(self) -> None:
         items = [{"product_id": 1, "quantity": 1}] * 11

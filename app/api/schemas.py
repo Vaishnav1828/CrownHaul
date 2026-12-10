@@ -193,6 +193,46 @@ class OrderPlacementResponse(BaseModel):
     shipment: ShipmentResponse | None = None
 
 
+class MultiItemOrderRequest(BaseModel):
+    user_id: int = Field(gt=0)
+    items: list[MultiItemEntry] = Field(min_length=1, max_length=MAX_ORDER_LINES)
+    customer_location_id: int = Field(gt=0)
+    payment_method: PaymentMethod
+
+
+class PlacedLineResponse(BaseModel):
+    order_item_id: int
+    product_id: int
+    product_name: str
+    quantity: int
+    unit_price: float
+    subtotal: float
+    vendor_name: str
+    warehouse_id: int
+    warehouse_name: str
+
+
+class PlacedShipmentResponse(BaseModel):
+    shipment_id: int
+    warehouse_id: int
+    warehouse_name: str
+    shipping_cost: float
+    estimated_days: int
+    tracking_number: str
+    status: str
+
+
+class MultiItemOrderResponse(BaseModel):
+    status: str
+    message: str
+    order_id: int
+    lines: list[PlacedLineResponse]
+    shipments: list[PlacedShipmentResponse]
+    product_amount: float
+    shipping_cost: float
+    total_amount: float
+
+
 class OrderDetailsResponse(BaseModel):
     order: dict[str, Any]
     items: list[dict[str, Any]]
