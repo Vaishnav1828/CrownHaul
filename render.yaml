@@ -1,0 +1,25 @@
+# Render Blueprint for the CrownHaul API (free plan). See docs/HOSTING.md.
+services:
+  - type: web
+    name: crownhaul-api
+    runtime: python
+    plan: free
+    region: singapore # closest Render region to India
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.api.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.5
+      - key: CROWNHAUL_DB_USER
+        value: crownhaul
+      - key: CROWNHAUL_DB_PASSWORD
+        sync: false # Render asks for this when the Blueprint is created
+      - key: CROWNHAUL_DB_DSN
+        sync: false
+      - key: CROWNHAUL_DB_POOL_MAX # Oracle's free database allows 30 sessions
+        value: "8"
+      - key: CROWNHAUL_AUTH_SECRET
+        generateValue: true
+      - key: CROWNHAUL_CORS_ORIGINS
+        value: https://vaishnav1828.github.io

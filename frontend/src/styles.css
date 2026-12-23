@@ -82,6 +82,7 @@ input, select { width: 100%; padding: 10px 12px; border: 1px solid var(--rule-st
 input:focus, select:focus { border-color: var(--teal); outline: none; }
 input::placeholder { color: #6c7f99; }
 .notice { margin: 16px 0; padding: 12px 14px; border-radius: 8px; border: 1px solid var(--rule-strong); background: var(--raise); }
+.notice.waking { max-width: 720px; margin: 16px auto; }
 .notice.error { border-color: rgba(244, 114, 114, .5); background: rgba(244, 114, 114, .1); color: #ffc9c9; }
 .notice.error::before { content: '!'; display: inline-grid; place-items: center; width: 18px; height: 18px; margin-right: 10px; border-radius: 50%; background: var(--alert); color: var(--night); font-weight: 800; font-size: .75rem; }
 .loading { padding: 60px 0; color: var(--muted); }

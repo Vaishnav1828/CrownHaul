@@ -113,7 +113,7 @@ The setup also creates demo logins (password `CrownHaul@2026`, or set `CROWNHAUL
 | Vendor | `vendor1@example.com` … `vendor30@example.com` (vendors 2, 5, 6, 9, 13, 16, 19 and 20 own warehouses, so their dashboards have shipments and stock; e.g. `vendor5@example.com`) |
 | Admin | `admin@crownhaul.example` |
 
-These are demo credentials for a local prototype only.
+These are demo credentials for a local prototype only. For a hosted database, setup requires a private `CROWNHAUL_ADMIN_PASSWORD`.
 
 ### 4. Start the API
 
@@ -133,6 +133,10 @@ npm run dev
 ```
 
 Open <http://localhost:5173>.
+
+## Hosting it for free
+
+[docs/HOSTING.md](docs/HOSTING.md) puts CrownHaul online with GitHub Pages (website), Render (API) and Oracle Cloud Always Free (database), so nothing has to run on your laptop.
 
 ## API endpoints
 

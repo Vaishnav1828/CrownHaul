@@ -7,6 +7,7 @@ CROWNHAUL_DB_DSN before running an application or demo.
 from __future__ import annotations
 
 import os
+import threading
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
@@ -27,6 +28,20 @@ class DatabaseConfigurationError(RuntimeError):
     """Raised when the connection environment has not been configured."""
 
 
+_pool: oracledb.ConnectionPool | None = None
+_pool_lock = threading.Lock()
+
+
+def _pooled_connection(user: str, password: str, dsn: str, pool_max: int) -> oracledb.Connection:
+    """Borrow a connection from one shared pool; closing it returns it to the pool."""
+
+    global _pool
+    with _pool_lock:
+        if _pool is None:
+            _pool = oracledb.create_pool(user=user, password=password, dsn=dsn, min=0, max=pool_max, increment=1)
+    return _pool.acquire()
+
+
 def get_connection(
     *,
     user: str | None = None,
@@ -37,6 +52,10 @@ def get_connection(
 
     Credentials deliberately have no source-code defaults.  The DSN defaults
     to the existing local XE PDB only when CROWNHAUL_DB_DSN is not supplied.
+
+    With CROWNHAUL_DB_POOL_MAX set, connections made from the environment
+    settings are reused from a pool of at most that many. A hosted database is
+    slow to connect to and limits how many sessions may be open.
     """
 
     resolved_user = user or os.getenv("CROWNHAUL_DB_USER")
@@ -48,6 +67,10 @@ def get_connection(
             "Set CROWNHAUL_DB_USER and CROWNHAUL_DB_PASSWORD before "
             "connecting to CrownHaul Oracle."
         )
+
+    pool_max = int(os.getenv("CROWNHAUL_DB_POOL_MAX") or 0)
+    if pool_max > 0 and not (user or password or dsn):
+        return _pooled_connection(resolved_user, resolved_password, resolved_dsn, pool_max)
 
     return oracledb.connect(
         user=resolved_user,
