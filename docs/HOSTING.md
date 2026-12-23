@@ -4,7 +4,7 @@ After this one-time setup nothing runs on your laptop, and every push to `main` 
 
 | Part | Runs on | Address |
 | --- | --- | --- |
-| Website | GitHub Pages | `https://vaishnav1828.github.io/crownhaul/` |
+| Website | GitHub Pages | `https://vaishnav1828.github.io/CrownHaul/` |
 | API | Render, free plan | `https://crownhaul-api.onrender.com` (Render shows the exact one) |
 | Database | Oracle Cloud, Always Free Autonomous Database | no public page |
 
@@ -61,7 +61,7 @@ Setup refuses to use the demo password for the admin account on a hosted databas
 2. Open **Settings → Secrets and variables → Actions → Variables** and add `API_BASE_URL` with the Render address, such as `https://crownhaul-api.onrender.com` (no slash at the end).
 3. Open **Actions → Publish website** and choose **Run workflow**.
 
-The site is then at <https://vaishnav1828.github.io/crownhaul/>.
+The site is then at <https://vaishnav1828.github.io/CrownHaul/>.
 
 ## Limits of the free plans
 
