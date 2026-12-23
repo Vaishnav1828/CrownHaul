@@ -55,6 +55,18 @@ function ScoreBar({ label, value, strong = false }) {
   return <div className={`score-row${strong ? ' score-final' : ''}`}><span>{label}</span><div className="score-track"><i style={{ width: `${Math.max(0, Math.min(value, 100))}%` }} /></div><strong>{Number(value).toFixed(1)}</strong></div>
 }
 
+// A free host stops the API when it is idle; say so while it starts up again.
+function WakingNotice() {
+  const [waking, setWaking] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setWaking(true), 4000)
+    const done = () => { clearTimeout(timer); setWaking(false) }
+    api.health().then(done, done)
+    return () => clearTimeout(timer)
+  }, [])
+  return waking ? <div className="notice waking" role="status">Starting the server. After a quiet period this can take about a minute.</div> : null
+}
+
 function BrandMark() {
   return <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" className="brand-mark"><path d="M3 18 7 8l5 6 5-6 4 10" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" /><circle cx="7" cy="8" r="1.8" /><circle cx="17" cy="8" r="1.8" /></svg>
 }
@@ -345,7 +357,7 @@ export default function App() {
   const multiPlaced = (result) => { setMultiOrder(result); setCart([]); setView('multi-success') }
   const shown = canOpen(user?.role, view) ? view : (user ? homeFor(user.role) : 'login')
 
-  return <><Header user={user} view={shown} cartCount={cartCount} onNavigate={navigate} onLogout={() => logout()} />
+  return <><Header user={user} view={shown} cartCount={cartCount} onNavigate={navigate} onLogout={() => logout()} /><WakingNotice />
     {shown === 'home' && <Home onBrowse={browse} />}
     {shown === 'login' && <Login onLogin={login} reason={loginReason} />}
     {shown === 'catalog' && <Catalog key={catalogKey} initialCategory={catalogCategory} onSelect={(id) => { setProductId(id); setView('details') }} />}
