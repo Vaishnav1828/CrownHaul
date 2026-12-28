@@ -46,6 +46,8 @@ def main() -> None:
     parser.add_argument("--yes", action="store_true", help="skip the --reset confirmation prompt")
     args = parser.parse_args()
 
+    seed_accounts.admin_password()  # stop before touching the database if it is unsafe
+
     connection = get_connection()
     cursor = connection.cursor()
     cursor.execute("SELECT USER FROM dual")

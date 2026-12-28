@@ -183,9 +183,9 @@ class OracleIntegrationTests(unittest.TestCase):
 
     def test_seeded_accounts_log_in_with_their_role(self) -> None:
         from app import auth
-        from scripts.seed_accounts import ADMIN_EMAIL, DEFAULT_DEMO_PASSWORD
+        from scripts.seed_accounts import ADMIN_EMAIL, DEFAULT_DEMO_PASSWORD, admin_password
         password = os.getenv("CROWNHAUL_DEMO_PASSWORD", DEFAULT_DEMO_PASSWORD)
-        _, admin = auth.login(ADMIN_EMAIL, password)
+        _, admin = auth.login(ADMIN_EMAIL, admin_password())
         self.assertEqual(admin.role, "ADMIN")
         _, vendor = auth.login("vendor5@example.com", password)
         self.assertEqual((vendor.role, vendor.vendor_id), ("VENDOR", 5))

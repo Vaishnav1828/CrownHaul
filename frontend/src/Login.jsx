@@ -4,7 +4,8 @@ import { api } from './api/client'
 const DEMO_ACCOUNTS = [
   ['Customer', 'customer3@example.com'],
   ['Vendor', 'vendor5@example.com'],
-  ['Admin', 'admin@crownhaul.example'],
+  // The hosted site has a private admin password, so only local development offers this login.
+  ...(import.meta.env.DEV ? [['Admin', 'admin@crownhaul.example']] : []),
 ]
 
 export default function Login({ onLogin, reason }) {
